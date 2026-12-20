@@ -64,7 +64,9 @@ Don't pop up for 1 hour, Settings… and Quit.
 (live for turns still running; time spent waiting on your approval doesn't count). Kept locally in `~/.whileagent/whileagent.db`.
 
 **Settings:** the Settings page (or Settings… in the menu) edits `~/.whileagent/config.json`:
-`{"delay": 15, "idle": 3, "focus": false, "menubar": true, "hidden": []}`. `hidden`: applets you switched off. `delay`: seconds of agent work before it appears;
+`{"delay": 15, "idle": 3, "focus": false, "menubar": true, "hidden": [], "pick": "last"}`. `hidden`: applets you switched off.
+`pick`: what opens while you wait: `"last"` (your last game) or `"smart"` (a Health break if one is due, else Flashcards
+if you haven't done 10 cards today, else your last game). `delay`: seconds of agent work before it appears;
 `idle`: it waits until you have stopped typing this long (0 = off); `focus`: take the keyboard when appearing.
 Changes apply immediately (the menu-bar toggle after a restart). **Esc** hides the window and returns you to
 the app you were in.
@@ -132,6 +134,11 @@ Everything goes through the SDK (v2), and only what the manifest's `permissions`
 
 Esc inside an applet hands control back to WhileAgent. Opened on its own, an applet just plays.
 List the folder id in `web/applets/index.json`.
+
+**Health** (its own tab): one-click breaks that fit a 20–45 s wait, each with a quiet cooldown, with a dot on the tab
+only when one is due: rest your eyes (20-20-20, a chime tells you when to look back; every 20 min), breathing
+(physiological sigh or box breathing; 30 min), one stretch at a time (40 min), water (45 min), stand up (60 min).
+Switch each on or off and change how often with ⚙; *Later* asks again in 15 minutes.
 
 Included: **Code quiz** (spot the bug, predict the output, pick the fix: JavaScript, Python, Git & shell, regex
 and SQL in Beginner, Intermediate and Advanced, plus tiny courses such as "Git under the hood"; XP and ranks from Intern to

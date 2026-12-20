@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Health</title>
+<style>
+  :root { --bg:#14141f; --panel:#1f2033; --panel2:#262842; --line:#34365a; --text:#e9e6ff; --dim:#8d8bb3; --ok:#7dffa0; --due:#ffb43c; --calm:#8fd3ff; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); overflow:hidden;
+    font:13px/1.45 -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  .view { position:absolute; inset:0; padding:12px 14px; display:none; flex-direction:column; gap:8px; }
+  .view.on { display:flex; }
+
+  /* home: the habits */
+  #top { display:flex; align-items:baseline; gap:10px; }
+  #top h1 { margin:0; font-size:16px; }
+  #top .sub { color:var(--dim); flex:1; font-size:12px; }
+  #gear { background:none; border:1px solid var(--line); border-radius:6px; padding:2px 8px; color:var(--dim); }
+  #gear.on { color:var(--text); border-color:var(--calm); }
+  #list { display:flex; flex-direction:column; gap:6px; overflow-y:auto; }
+  .habit { display:flex; align-items:center; gap:10px; width:100%; padding:8px 10px; text-align:left; background:var(--panel);
+           border:1px solid var(--line); border-radius:9px; }
+  button.habit:hover { background:var(--panel2); }
+  .habit .ico { font-size:20px; width:26px; text-align:center; flex:none; }
+  .habit .body { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .habit .name { font-weight:600; }
+  .habit .hint { color:var(--dim); font-size:11.5px; }
+  .habit .st { font-size:11.5px; color:var(--dim); white-space:nowrap; font-family:ui-monospace, Menlo, monospace; }
+  .habit.due { border-color:#ffb43c66; }
+  .habit.due .st { color:#1a1408; background:var(--due); border-radius:999px; padding:1px 8px; font-weight:700; }
+  .habit.off { opacity:.5; }
+  .habit select { font:inherit; font-size:12px; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:5px; padding:2px 4px; }
+  .sw { position:relative; width:30px; height:17px; flex:none; }
+  .sw input { opacity:0; position:absolute; inset:0; margin:0; cursor:pointer; z-index:1; }
+  .sw i { position:absolute; inset:0; border-radius:9px; background:#3a3c5e; transition:background .15s; }
+  .sw i::after { content:''; position:absolute; left:2px; top:2px; width:13px; height:13px; border-radius:50%; background:#fff; transition:transform .15s; }
+  .sw input:checked + i { background:var(--ok); }
+  .sw input:checked + i::after { transform:translateX(13px); }
+  #foot { margin-top:auto; color:var(--dim); font-size:11.5px; text-align:center; }
+
+  /* a ritual */
+  #bar { display:flex; gap:8px; }
+  #bar button { background:none; border:1px solid var(--line); border-radius:6px; padding:2px 10px; color:var(--dim); }
+  #bar button:hover { color:var(--text); }
+  #bar .space { flex:1; }
+  #stage { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; text-align:center; padding:0 10px; }
+  #stage h2 { margin:0; font-size:20px; }
+  #stage p { margin:0; color:var(--dim); max-width:420px; }
+  #stage .big { font-size:44px; line-height:1; }
+  .count { font:600 15px ui-monospace, Menlo, monospace; color:var(--dim); opacity:.6; }
+  .done { background:var(--ok); color:#0c2414; border:0; border-radius:8px; padding:7px 18px; font-weight:700; }
+  .ghost { background:none; border:1px solid var(--line); border-radius:8px; padding:7px 14px; color:var(--dim); }
+  .row { display:flex; gap:10px; }
+  #circle { width:150px; height:150px; border-radius:50%; background:radial-gradient(circle at 40% 35%, #b9e6ff, #4aa3d8 70%);
+            box-shadow:0 0 40px #4aa3d855; transform:scale(.25); transition-property:transform; transition-timing-function:ease-in-out; }
+  .phase { font-size:17px; font-weight:600; min-height:1.4em; }
+  .link { background:none; border:0; color:var(--calm); font-size:12px; text-decoration:underline; padding:0; }
+  .tick { font-size:40px; color:var(--ok); }
+  @media (prefers-reduced-motion: reduce) { #circle { transition:none !important; } }
+</style>
+</head>
+<body>
+  <div class="view on" id="home">
+    <div id="top"><h1>Health</h1><span class="sub" id="dueLine"></span><button id="gear" title="Choose habits and how often">⚙</button></div>
+    <div id="list"></div>
+    <div id="foot"></div>
+  </div>
+  <div class="view" id="ritual">
+    <div id="bar"><button id="back">← back</button><span class="space"></span><button id="later" title="Ask again in 15 minutes">Later</button></div>
+    <div id="stage"></div>
+  </div>
+<script src="/shell/sdk.js"></script>
+<script src="habits.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const S = WhileAgent.store;
+let last = {}, snoozed = {}, prefs = {}, today = {}, editing = false, timers = [];
+const MIN = 60000;
+
+function load() {
+  last = S.get('last', {}); snoozed = S.get('snoozed', {}); prefs = S.get('prefs', {});
+  today = S.get('today', {});
+  if (today.date !== new Date().toDateString()) today = { date: new Date().toDateString(), n: {} };
+  // the window writes 'since' when WhileAgent is first used, so nothing is "due" the minute you install it
+  if (!S.get('since', 0)) S.set('since', Date.now());
+}
+const isOn = (h) => (prefs.on || {})[h.id] !== false;
+const every = (h) => (prefs.every || {})[h.id] || h.every;
+function dueIn(h) {          // ms until due (<= 0: due now)
+  const from = last[h.id] || S.get('since', Date.now());
+  return Math.max(from + every(h) * MIN, snoozed[h.id] || 0) - Date.now();
+}
+function save() { S.set('last', last); S.set('snoozed', snoozed); S.set('prefs', prefs); S.set('today', today); }
+
+// ---------------------------------------------------------------- home
+function renderHome() {
+  const due = HABITS.filter((h) => isOn(h) && dueIn(h) <= 0);
+  $('dueLine').textContent = editing ? 'switch habits on or off, and choose how often' : due.length ? `${due.length} due now` : 'nothing due: back to your game';
+  $('gear').classList.toggle('on', editing);
+  $('list').replaceChildren(...HABITS.map((h) => {
+    const el = document.createElement(editing ? 'div' : 'button');
+    el.className = 'habit' + (!isOn(h) ? ' off' : !editing && dueIn(h) <= 0 ? ' due' : '');
+    el.innerHTML = '<span class="ico"></span><span class="body"><span class="name"></span><span class="hint"></span></span>';
+    el.querySelector('.ico').textContent = h.icon;
+    el.querySelector('.name').textContent = h.name;
+    el.querySelector('.hint').textContent = `${h.hint} · ${h.time}`;
+    if (editing) {
+      const sel = document.createElement('select');
+      for (const m of COOLDOWNS) sel.add(new Option(`every ${m < 60 ? m + ' min' : m / 60 + ' h'}`, m));
+      sel.value = every(h);
+      sel.onchange = () => { prefs.every = { ...prefs.every, [h.id]: +sel.value }; save(); };
+      const sw = document.createElement('label'); sw.className = 'sw'; sw.title = 'On / off';
+      sw.innerHTML = '<input type="checkbox"><i></i>';
+      sw.querySelector('input').checked = isOn(h);
+      sw.querySelector('input').onchange = (e) => { prefs.on = { ...prefs.on, [h.id]: e.target.checked }; save(); renderHome(); };
+      el.append(sel, sw);
+    } else {
+      const st = document.createElement('span'); st.className = 'st';
+      const ms = dueIn(h);
+      st.textContent = !isOn(h) ? 'off' : ms <= 0 ? 'due' : `in ${ms < 60 * MIN ? Math.ceil(ms / MIN) + ' min' : Math.round(ms / 60 / MIN * 10) / 10 + ' h'}`;
+      el.append(st);
+      el.onclick = () => start(h);
+    }
+    return el;
+  }));
+  const n = Object.values(today.n || {}).reduce((a, b) => a + b, 0);
+  $('foot').textContent = n ? `${n} break${n > 1 ? 's' : ''} today · ${HABITS.filter((h) => today.n[h.id]).map((h) => `${h.icon} ${today.n[h.id]}`).join('  ')}` : 'Pick one: each takes less than half a minute.';
+}
+$('gear').onclick = () => { editing = !editing; renderHome(); };
+
+// ---------------------------------------------------------------- rituals
+let currentHabit = null;
+function stop() { timers.forEach(clearTimeout); timers = []; }
+const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+function show(id) { for (const v of document.querySelectorAll('.view')) v.classList.toggle('on', v.id === id); }
+function stage(html) { $('stage').innerHTML = html; return $('stage'); }
+function home() { stop(); currentHabit = null; show('home'); renderHome(); }
+$('back').onclick = home;
+$('later').onclick = () => { if (currentHabit) { snoozed[currentHabit.id] = Date.now() + 15 * MIN; save(); } home(); };
+
+function finish(h, msg) {
+  stop();
+  last[h.id] = Date.now(); delete snoozed[h.id];
+  today.n[h.id] = (today.n[h.id] || 0) + 1;
+  save();
+  WhileAgent.reportProgress('breaks', 1);
+  stage(`<div class="tick">✓</div><h2></h2>`).querySelector('h2').textContent = msg;
+  later(home, 1600);
+}
+
+let AC = null;
+function chime() {          // two soft notes: "you can look back now"
+  try {
+    AC = AC || new AudioContext();
+    [[660, 0], [880, 0.18]].forEach(([f, at]) => {
+      const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + at;
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.12, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+      o.connect(g).connect(AC.destination); o.start(t); o.stop(t + 1);
+    });
+  } catch (e) { /* no sound: the screen still says so */ }
+}
+
+const RITUALS = {
+  eyes(h) {
+    try { AC = AC || new AudioContext(); AC.resume(); } catch (e) {}   // unlock sound now, while we have your click
+    const st = stage(`<div class="big">🌄</div><h2>Look at something far away</h2>
+      <p>About 6 m / 20 ft: out of a window, across the room. Don't watch this screen: a chime tells you when 20 seconds are up.</p>
+      <div class="count" id="left">20</div>`);
+    let left = 20;
+    const tick = () => {
+      left--; const el = st.querySelector('#left'); if (el) el.textContent = left;
+      if (left <= 0) { chime(); finish(h, 'Eyes rested. Welcome back.'); } else later(tick, 1000);
+    };
+    later(tick, 1000);
+  },
+  breathe(h) {
+    const kind = prefs.breath === 'box' ? 'box' : 'sigh', B = BREATHS[kind];
+    const st = stage(`<div class="phase" id="phase">Get comfortable…</div><div id="circle"></div>
+      <p id="round"></p><button class="link" id="swap"></button>`);
+    st.querySelector('#swap').textContent = kind === 'box' ? 'Try the physiological sigh instead' : 'Try box breathing instead';
+    st.querySelector('#swap').onclick = () => { prefs.breath = kind === 'box' ? 'sigh' : 'box'; save(); stop(); RITUALS.breathe(h); };
+    const circle = st.querySelector('#circle');
+    let round = 0, i = -1;
+    const step = () => {
+      i++;
+      if (i >= B.phases.length) { i = 0; round++; }
+      if (round >= B.rounds) return finish(h, 'Nice. Shoulders down, back to it.');
+      const [label, sec, size] = B.phases[i];
+      st.querySelector('#phase').textContent = label;
+      st.querySelector('#round').textContent = `${B.name} · ${round + 1} of ${B.rounds}`;
+      circle.style.transitionDuration = `${sec}s`;
+      circle.style.transform = `scale(${size})`;
+      later(step, sec * 1000);
+    };
+    later(step, 900);
+  },
+  stretch(h) {
+    const i = S.get('stretchIdx', 0) % STRETCHES.length, m = STRETCHES[i];
+    const st = stage(`<div class="big"></div><h2></h2><p></p>
+      <div class="row"><button class="done" id="ok">Done ✓</button><button class="ghost" id="next">Another ↻</button></div>`);
+    st.querySelector('.big').textContent = m.icon;
+    st.querySelector('h2').textContent = m.name;
+    st.querySelector('p').textContent = m.how + ' Gently: never into pain.';
+    st.querySelector('#ok').onclick = () => { S.set('stretchIdx', i + 1); finish(h, 'Stretched. Good.'); };
+    st.querySelector('#next').onclick = () => { S.set('stretchIdx', i + 1); RITUALS.stretch(h); };
+  },
+  water(h) {
+    const st = stage(`<div class="big">💧</div><h2>A few sips of water</h2><p>Keep a glass on your desk and this takes five seconds.</p>
+      <button class="done" id="ok">Done ✓</button>`);
+    st.querySelector('#ok').onclick = () => finish(h, 'Hydrated.');
+  },
+  stand(h) {
+    const st = stage(`<div class="big">🧍</div><h2>Stand up for a moment</h2><p>Stand, roll your shoulders back twice, look around the room, sit back down.</p>
+      <button class="done" id="ok">Done ✓</button>`);
+    st.querySelector('#ok').onclick = () => finish(h, 'Up and down. Nice.');
+  },
+};
+function start(h) { stop(); currentHabit = h; show('ritual'); RITUALS[h.id](h); }
+
+addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && currentHabit) { const ok = document.getElementById('ok'); if (ok) ok.click(); }
+});
+WhileAgent.ready(() => {
+  load(); renderHome();
+  setInterval(() => { if (!currentHabit) renderHome(); }, 15000);
+});
+</script>
+</body>
+</html>

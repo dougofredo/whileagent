@@ -1,0 +1,8 @@
+{
+  "name": "Health",
+  "icon": "🌿",
+  "kind": "health",
+  "description": "Tiny breaks that fit a 20-second wait: rest your eyes, breathe, stretch, drink, stand. Each one comes back only when it's due.",
+  "entry": "index.html",
+  "permissions": ["storage"]
+}

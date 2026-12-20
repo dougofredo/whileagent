@@ -54,7 +54,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png",
          ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".wav": "audio/wav"}
 HIDE_DELAY = 1.6  # seconds the "done" card stays up before the window hides
-DEFAULTS = {"delay": 15, "focus": False, "idle": 3, "menubar": True, "hidden": []}   # idle: seconds without typing before the popup may appear (0 = off)
+DEFAULTS = {"delay": 15, "focus": False, "idle": 3, "menubar": True, "hidden": [], "pick": "last"}   # idle: seconds without typing before the popup may appear (0 = off)
 CONTROL_HEADER = "X-WhileAgent"   # required on every POST: pages from other origins can't send it without our consent
 
 
@@ -109,6 +109,8 @@ def clean_settings(new: dict) -> dict:
     for k in ("focus", "menubar"):
         if isinstance(new.get(k), bool):
             out[k] = new[k]
+    if new.get("pick") in ("last", "smart"):          # what opens: the last game, or Smart mode (Health / flashcards first)
+        out["pick"] = new["pick"]
     hidden = new.get("hidden")
     if isinstance(hidden, list) and len(hidden) <= 100 and all(isinstance(h, str) and re.fullmatch(r"[a-z0-9_-]{1,40}", h) for h in hidden):
         out["hidden"] = sorted(set(hidden))

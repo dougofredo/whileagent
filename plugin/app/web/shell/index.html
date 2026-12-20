@@ -139,6 +139,7 @@
   .setting:first-child { border-radius:var(--r) var(--r) 0 0; } .setting:last-child { border-radius:0 0 var(--r) var(--r); }
   .setting + .setting { border-top:0; }
   .setting .body { flex:1; } .setting small { display:block; color:var(--dim); font-size:11.5px; }
+  .setting select { padding:4px 6px; font:13px var(--ui); color:var(--text); background:var(--bg); border:1px solid var(--line2); border-radius:6px; }
   .setting input[type=number] { width:62px; padding:4px 6px; font:13px var(--mono); color:var(--text); background:var(--bg); border:1px solid var(--line2); border-radius:6px; text-align:right; }
   .setHead { margin:18px 0 8px; font-size:13px; font-weight:650; } .setHead small { font-weight:400; color:var(--dim); margin-left:6px; } #switchMsg { font-size:11.5px; font-weight:600; color:var(--sand2); margin-left:6px; }
   .switch { position:relative; width:34px; height:20px; flex:none; }
@@ -170,6 +171,7 @@
       <g id="i-games"><path d="M2 3h8v1H2zM1 4h1v5H1zM10 4h1v5h-1zM2 9h2v1H2zM8 9h2v1H8zM4 8h4v1H4zM3 5h1v3H3zM2 6h3v1H2zM8 5h1v1H8zM9 6h1v1H9zM7 6h1v1H7z"/></g>
       <g id="i-learn"><path d="M3 1h8v1H3zM10 2h1v6h-1zM1 3h8v1H1zM1 4h1v7H1zM8 4h1v7H8zM1 10h8v1H1zM3 6h4v1H3zM3 8h3v1H3z"/></g>
       <g id="i-notes"><path d="M9 1h2v2H9zM8 2h2v2H8zM7 3h2v2H7zM6 4h2v2H6zM5 5h2v2H5zM4 6h2v2H4zM3 7h2v2H3zM2 8h2v2H2zM1 10h1v1H1zM6 10h5v1H6z"/></g>
+      <g id="i-health"><path d="M2 2h3v1H2zM7 2h3v1H7zM1 3h1v3H1zM5 3h2v1H5zM10 3h1v3h-1zM2 6h1v1H2zM9 6h1v1H9zM3 7h1v1H3zM8 7h1v1H8zM4 8h1v1H4zM7 8h1v1H7zM5 9h2v1H5z"/></g>
       <g id="i-today"><path d="M1 10h10v1H1zM2 6h2v4H2zM5 3h2v7H5zM8 7h2v3H8z"/></g>
       <g id="i-settings"><path d="M1 3h10v1H1zM1 8h10v1H1zM3 2h2v3H3zM7 7h2v3H7z"/></g>
     </defs>
@@ -182,6 +184,7 @@
     <button class="nav" data-view="games" title="Games"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><use href="#i-games"/></svg><span>Games</span></button>
     <button class="nav" data-view="learn" title="Learn"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><use href="#i-learn"/></svg><span>Learn</span></button>
     <button class="nav" data-view="notes" title="Next prompt"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><use href="#i-notes"/></svg><span>Notes</span></button>
+    <button class="nav" data-view="health" title="Health: tiny breaks"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><use href="#i-health"/></svg><span>Health</span><i class="badge" id="healthBadge"></i></button>
     <button class="nav" data-view="today" title="Today"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><use href="#i-today"/></svg><span>Today</span></button>
     <div class="grow"></div>
     <button class="nav" data-view="settings" title="Settings"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><use href="#i-settings"/></svg><span>Settings</span></button>
@@ -241,6 +244,7 @@
         <div class="settings">
           <label class="setting"><span class="body">Appear after<small>seconds of agent work before WhileAgent opens</small></span><input type="number" name="delay" min="0" max="600" step="1"></label>
           <label class="setting"><span class="body">Wait for a typing pause<small>seconds without typing, so it never lands mid-sentence (0 = off)</small></span><input type="number" name="idle" min="0" max="60" step="1"></label>
+          <label class="setting"><span class="body">What opens<small>Smart: a Health break if one is due, else flashcards if today's aren't done, else your last game</small></span><select name="pick"><option value="last">Remember last</option><option value="smart">Smart</option></select></label>
           <label class="setting"><span class="body">Take keyboard focus<small>when the window appears</small></span><span class="switch"><input type="checkbox" name="focus"><i></i></span></label>
           <label class="setting"><span class="body">Menu-bar icon<small>status at a glance (applies after a restart)</small></span><span class="switch"><input type="checkbox" name="menubar"><i></i></span></label>
         </div>
@@ -259,7 +263,10 @@
 const $ = (id) => document.getElementById(id);
 const frame = $('applet');
 const NAMES = { claude: 'Claude', cursor: 'Cursor', codex: 'Codex', copilot: 'Copilot', droid: 'Droid', antigravity: 'Antigravity' };
-const SECTION = { game: 'games', learn: 'learn', tool: 'notes' };
+const SECTION = { game: 'games', learn: 'learn', tool: 'notes', health: 'health' };
+const PLAYABLE = (a) => a.kind === 'game' || a.kind === 'learn' || !SECTION[a.kind];   // what "Continue" may open
+// Health's habits and default cooldowns (minutes); the applet has the same list (applets/health/habits.js)
+const HEALTH = { eyes: 20, breathe: 30, stretch: 40, water: 45, stand: 60 };
 
 let state = { working: false, reason: 'idle', since: null, project: '', delay: 15, list: [] };
 let clockSkew = 0, applets = [], current = null, lastDone = null;
@@ -345,7 +352,9 @@ const entryOf = (id) => `/applets/${id}/${String(info(id).entry || 'index.html')
 const saved = (id, k) => { try { return JSON.parse(localStorage.getItem(`whileagent:${id}:${k}`)); } catch (e) { return null; } };
 
 async function loadApplets() {
-  try { hidden = new Set(((await (await fetch('/health')).json()).config || {}).hidden || []); } catch (e) {}
+  try { const cfg = (await (await fetch('/health')).json()).config || {}; hidden = new Set(cfg.hidden || []); pickMode = cfg.pick === 'smart' ? 'smart' : 'last'; } catch (e) {}
+  // Health's cooldowns start counting from your first day with WhileAgent, so nothing is "due" right after installing
+  if (!localStorage.getItem('whileagent:health:since')) keep('whileagent:health:since', JSON.stringify(Date.now()));
   const ids = await (await fetch('/applets/index.json')).json();
   for (const id of ids) {
     try { applets.push({ id, ...(await (await fetch(`/applets/${id}/manifest.json`)).json()) }); } catch (e) { /* skip broken */ }
@@ -353,9 +362,36 @@ async function loadApplets() {
   current = lastGame();
   if (current) frame.src = entryOf(current);
 }
-function lastGame() {     // what "Continue" and the automatic open use: the last game or learning applet
+function lastGame() {     // the last game or learning applet you used
   const id = localStorage.getItem('whileagent:lastplay');
-  return shown().some((a) => a.id === id && a.kind !== 'tool') ? id : shown().find((a) => a.kind !== 'tool')?.id;
+  return shown().some((a) => a.id === id && PLAYABLE(a)) ? id : shown().find(PLAYABLE)?.id;
+}
+
+// ---------------------------------------------------------------- Health: what's due (for the dot and Smart mode)
+function healthDue() {
+  const h = shown().find((a) => a.kind === 'health');
+  if (!h) return [];
+  const last = saved(h.id, 'last') || {}, snoozed = saved(h.id, 'snoozed') || {}, prefs = saved(h.id, 'prefs') || {};
+  const since = saved(h.id, 'since') || Date.now(), now = Date.now();
+  return Object.entries(HEALTH).filter(([k, mins]) => (prefs.on || {})[k] !== false
+    && now >= Math.max((last[k] || since) + ((prefs.every || {})[k] || mins) * 60000, snoozed[k] || 0)).map(([k]) => k);
+}
+
+// ---------------------------------------------------------------- what to open: the last one, or Smart mode
+// Smart: a Health break that's due → Health; else flashcards not done today → Flashcards; else your last game.
+let pickMode = 'last';
+const CARDS_A_DAY = 10;
+const HEALTH_NAMES = { eyes: 'eyes break', breathe: 'breathing break', stretch: 'stretch', water: 'water', stand: 'stand up' };
+function pick() {
+  if (pickMode === 'smart') {
+    const due = healthDue(), h = shown().find((a) => a.kind === 'health');
+    const autoAt = +localStorage.getItem('whileagent:healthAuto') || 0;
+    if (h && due.length && Date.now() - autoAt > 20 * 60000) return { id: h.id, why: `${HEALTH_NAMES[due[0]]} due${due.length > 1 ? ` (+${due.length - 1})` : ''}` };
+    const fc = shown().find((a) => a.id === 'flashcards'), cards = ((state.today || {}).progress || {}).cards || 0;
+    const used = fc && Object.keys(localStorage).some((k) => k.startsWith('whileagent:flashcards:deck:'));
+    if (used && cards < CARDS_A_DAY) return { id: fc.id, why: `${cards}/${CARDS_A_DAY} cards today` };
+  }
+  return { id: lastGame(), why: '' };
 }
 function statFor(a) {
   const g = (k) => saved(a.id, k);
@@ -435,13 +471,14 @@ function renderLists() {
 // ---------------------------------------------------------------- navigation
 function go(v) {
   if (v === 'notes') { const tool = shown().find((a) => a.kind === 'tool'); if (tool) openApplet(tool.id, 'user'); return; }
+  if (v === 'health') { const h = shown().find((a) => a.kind === 'health'); if (h) openApplet(h.id, 'user'); return; }
   view = v;
   renderView();
 }
 function openApplet(id, by) {
   if (!shown().some((a) => a.id === id)) return;
   if (id !== current) { current = id; frame.src = entryOf(id); }
-  if (info(id).kind !== 'tool') keep('whileagent:lastplay', id);
+  if (PLAYABLE(info(id))) keep('whileagent:lastplay', id);
   openedBy = by;
   view = 'applet';
   renderView();
@@ -451,6 +488,7 @@ function renderView() {
   const navOn = view === 'applet' ? sectionOf(info()) : view;
   for (const n of document.querySelectorAll('.nav')) n.classList.toggle('on', n.dataset.view === navOn);
   if (view === 'games' || view === 'learn') renderLists();
+  document.querySelector('.nav[data-view=health]').hidden = !shown().some((a) => a.kind === 'health');
   if (view === 'today') loadWeek();
   if (view === 'settings') loadSettings();
   if (view !== 'applet') dropToast('__agent');
@@ -460,7 +498,7 @@ function renderView() {
 function updatePlay() {
   const want = view === 'applet' && state.shown !== false;      // never play in a hidden window
   if (want !== onPlay) { onPlay = want; if (onPlay) setTimeout(() => frame.focus(), 200); tellApplet(); }
-  const pin = view === 'applet' && info().kind === 'tool';       // tools keep the window open until you leave
+  const pin = view === 'applet' && (info().kind === 'tool' || info().kind === 'health');   // these keep the window open until you leave
   if (pin !== pinned) { pinned = pin; control(`/window/pin?on=${pin ? 1 : 0}`).catch(() => {}); }
 }
 for (const n of document.querySelectorAll('.nav')) n.onclick = () => { if (state.working) autoFor = state.since; go(n.dataset.view); };
@@ -546,11 +584,14 @@ function render() {
   // worked long enough: open the game (once per work stretch, and only from the home page)
   if (state.working && t >= state.delay && state.since !== autoFor && view === 'home' && state.shown !== false) {
     autoFor = state.since;
-    const id = lastGame(); if (id) { openApplet(id, 'auto'); return; }
+    const { id } = pick();
+    if (id && info(id).kind === 'health') localStorage.setItem('whileagent:healthAuto', String(Date.now()));   // at most every 20 min
+    if (id) { openApplet(id, 'auto'); return; }
   }
   renderStrip(t);
   if (view === 'home') renderHome(t);
   if (view === 'today') renderTodayLive();
+  $('healthBadge').classList.toggle('on', healthDue().length > 0 && !(view === 'applet' && info().kind === 'health'));
   $('homeBadge').classList.toggle('on', (state.list || []).some((r) => r.state === 'input') && view !== 'home');
 }
 
@@ -578,7 +619,7 @@ function renderStrip(t) {
 function renderHome(t) {
   const title = $('heroTitle'), sub = $('heroSub');
   document.body.classList.toggle('working', state.working);
-  const game = info(lastGame());
+  const chosen = pick(), game = info(chosen.id);
   if (state.working) {
     title.className = 'working';
     title.textContent = `${who()} is working${state.project ? ' on ' + state.project : ''}`;
@@ -599,8 +640,8 @@ function renderHome(t) {
   if (game.id) {
     c.querySelector('.ico').textContent = game.icon || '▪';
     c.querySelector('.name').textContent = game.name;
-    c.querySelector('.desc').textContent = statFor(game) || game.description || '';
-    c.querySelector('.go').textContent = game.kind === 'learn' ? 'Study ▸' : 'Play ▸';
+    c.querySelector('.desc').textContent = chosen.why ? `Smart pick: ${chosen.why}` : statFor(game) || game.description || '';
+    c.querySelector('.go').textContent = game.kind === 'health' ? 'Take a break ▸' : game.kind === 'learn' ? 'Study ▸' : 'Play ▸';
   }
   const d = draftText();
   $('nextCard').hidden = !d || state.working;
@@ -612,7 +653,7 @@ function renderHome(t) {
   $('todayLine').innerHTML = waited < 30 && !done.length ? ''
     : `⏱ Today: <b>${minutes(waited)}</b> of agent time${done.length ? ' → ' + esc(done.join(' · ')) : ''}`;
 }
-$('continueCard').onclick = () => { const id = lastGame(); if (id) openApplet(id, 'user'); };
+$('continueCard').onclick = () => { const { id } = pick(); if (id) openApplet(id, 'user'); };
 
 const draftText = () => (saved('scratchpad', 'draft') || '').trim();
 $('nextCopy').onclick = async () => {
@@ -648,7 +689,7 @@ function renderTodayLive() {
   $('bigNum').textContent = minutes(day.waited + (state.working ? elapsed() : 0));
   const done = Object.entries(day.progress || {}).filter(([, n]) => n > 0);
   $('chips').replaceChildren(...(done.length
-    ? done.map(([u, n]) => { const c = document.createElement('span'); c.className = 'chip'; c.innerHTML = `<b>${n}</b> `; c.append(u); return c; })
+    ? done.map(([u, n]) => { const c = document.createElement('span'); c.className = 'chip'; c.innerHTML = `<b>${n}</b> `; c.append(plural(n, u).replace(/^\d+ /, '')); return c; })
     : [Object.assign(document.createElement('span'), { className: 'chip', textContent: 'Play or learn something during your next wait' })]));
   renderWork();
 }
@@ -700,6 +741,7 @@ async function loadSettings() {
   const cfg = (await (await fetch('/health')).json()).config || {};
   const f = $('settingsForm');
   f.delay.value = cfg.delay; f.idle.value = cfg.idle; f.focus.checked = !!cfg.focus; f.menubar.checked = cfg.menubar !== false;
+  f.pick.value = cfg.pick === 'smart' ? 'smart' : 'last';
   $('saveMsg').textContent = '';
   renderSwitches();
 }
@@ -709,14 +751,14 @@ function renderSwitches() {
     row.className = 'setting';
     row.innerHTML = '<span class="body"><span class="nm"></span><small></small></span><span class="switch"><input type="checkbox"><i></i></span>';
     row.querySelector('.nm').textContent = `${a.icon || '▪'}  ${a.name}`;
-    row.querySelector('small').textContent = { game: 'game', learn: 'learning', tool: 'tool' }[a.kind] || 'game';
+    row.querySelector('small').textContent = { game: 'game', learn: 'learning', tool: 'tool', health: 'health' }[a.kind] || 'game';
     const box = row.querySelector('input');
     box.checked = !hidden.has(a.id);
     box.onchange = async () => {
       const next = new Set(hidden);
       box.checked ? next.delete(a.id) : next.add(a.id);
       // keep at least one game or learning applet, or there'd be nothing to open while you wait
-      if (!applets.some((x) => x.kind !== 'tool' && !next.has(x.id))) { box.checked = true; return toastMsg('Keep at least one game or learning applet on.'); }
+      if (!applets.some((x) => PLAYABLE(x) && !next.has(x.id))) { box.checked = true; return toastMsg('Keep at least one game or learning applet on.'); }
       const r = await control('/config', JSON.stringify({ hidden: [...next] }));
       if (!r.ok) { box.checked = !box.checked; return toastMsg('Could not save'); }
       hidden = next;
@@ -729,8 +771,9 @@ function toastMsg(t) { const m = $('switchMsg'); m.textContent = t; setTimeout((
 $('settingsForm').onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target;
-  const r = await control('/config', JSON.stringify({ delay: +f.delay.value, idle: +f.idle.value, focus: f.focus.checked, menubar: f.menubar.checked }));
+  const r = await control('/config', JSON.stringify({ delay: +f.delay.value, idle: +f.idle.value, focus: f.focus.checked, menubar: f.menubar.checked, pick: f.pick.value }));
   $('saveMsg').textContent = r.ok ? 'Saved ✓' : 'Could not save';
+  if (r.ok) { pickMode = f.pick.value; render(); }
 };
 
 // ---------------------------------------------------------------- banners
@@ -782,7 +825,7 @@ function connect() {
       if (s.reason === 'done') lastDone = Date.now();
       if (view === 'applet') {
         // Were you using it? Then keep your game on screen and just tell you; otherwise go home.
-        const engaged = info().kind === 'tool' || openedBy === 'user' || document.hasFocus();
+        const engaged = info().kind === 'tool' || info().kind === 'health' || openedBy === 'user' || document.hasFocus();
         if (engaged && (s.reason === 'done' || s.reason === 'input')) toast({ id: '__agent', agent: s.agent, project: s.project }, s.reason);
         else go('home');
       } else if (s.reason === 'done' || s.reason === 'input') chime(s.reason);
