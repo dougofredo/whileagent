@@ -114,6 +114,15 @@
   /* today */
   #bigNum { font:700 34px/1 var(--mono); color:var(--sand); letter-spacing:-.02em; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  #work { display:flex; flex-direction:column; gap:4px; }
+  .wrow { display:grid; grid-template-columns:18px minmax(0, 1.3fr) 1fr 70px; align-items:center; gap:9px; padding:5px 10px;
+          background:var(--panel); border:1px solid var(--line); border-radius:var(--r); font-size:12.5px; }
+  .wrow .p { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .wrow .p small { color:var(--dim); margin-left:6px; }
+  .wrow .track { height:6px; border-radius:3px; background:var(--bg2); overflow:hidden; }
+  .wrow .track i { display:block; height:100%; background:var(--work); border-radius:3px; }
+  .wrow .t { text-align:right; font-family:var(--mono); color:var(--dim); font-size:11.5px; }
+  .wrow.live .t { color:var(--work); }
   .chip { padding:4px 10px; border-radius:999px; background:var(--panel); border:1px solid var(--line); font-size:12px; }
   .chip b { font-family:var(--mono); color:var(--text); }
   #chart { display:grid; grid-template-columns:repeat(7, 1fr); gap:10px; align-items:end; height:110px; padding:10px 12px 0;
@@ -220,6 +229,7 @@
       <div id="bigNum">0 min</div>
       <div class="sub">of agent time today</div>
       <div class="chips" id="chips"></div>
+      <div id="workBox"><div class="label">Agents today, by project</div><div id="work"></div></div>
       <div class="label">Last 7 days</div>
       <div id="chart"></div>
       <div id="weekLine"></div>
@@ -640,6 +650,33 @@ function renderTodayLive() {
   $('chips').replaceChildren(...(done.length
     ? done.map(([u, n]) => { const c = document.createElement('span'); c.className = 'chip'; c.innerHTML = `<b>${n}</b> `; c.append(u); return c; })
     : [Object.assign(document.createElement('span'), { className: 'chip', textContent: 'Play or learn something during your next wait' })]));
+  renderWork();
+}
+// Agent time per project today: what's saved (state.today.work), plus the part of turns still running.
+function renderWork() {
+  const rows = new Map();
+  for (const w of (state.today && state.today.work) || []) rows.set(`${w.agent}\n${w.project}`, { ...w, live: false });
+  for (const r of state.list || []) {
+    if (r.state !== 'working' || !r.counted) continue;
+    const k = `${r.agent}\n${r.project || ''}`, row = rows.get(k) || { agent: r.agent, project: r.project || '', seconds: 0 };
+    row.seconds += Math.max(0, nowS() - r.counted); row.live = true;
+    rows.set(k, row);
+  }
+  const list = [...rows.values()].filter((r) => r.seconds >= 1).sort((a, b) => b.seconds - a.seconds).slice(0, 12);
+  $('workBox').hidden = !list.length;
+  const max = Math.max(...list.map((r) => r.seconds), 1);
+  const dur = (sec) => sec < 60 ? `${Math.round(sec)} s` : minutes(sec);
+  $('work').replaceChildren(...list.map((r) => {
+    const d = document.createElement('div'); d.className = 'wrow' + (r.live ? ' live' : '');
+    d.title = r.live ? 'working now' : '';
+    d.innerHTML = '<span class="p"></span><span class="track"><i></i></span><span class="t"></span>';
+    d.prepend(badge(r.agent));
+    d.querySelector('.p').textContent = r.project || 'unknown project';
+    d.querySelector('.p').append(Object.assign(document.createElement('small'), { textContent: nameOf(r.agent) }));
+    d.querySelector('.track i').style.width = `${Math.max(3, (r.seconds / max) * 100)}%`;
+    d.querySelector('.t').textContent = dur(r.seconds);
+    return d;
+  }));
 }
 function renderWeek() {
   const max = Math.max(60, ...week.map((d) => d.waited));

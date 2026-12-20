@@ -117,6 +117,7 @@ def clean_settings(new: dict) -> dict:
 
 STALE_AFTER = 30 * 60      # a working session silent this long is treated as gone (crashed terminal, no end hook)
 FORGET_DONE_AFTER = 60 * 60  # finished sessions drop off the list after this
+CHECKPOINT_SILENCE = 10 * 60  # while working, time is saved as it goes, but not past this long without any event
 
 
 def needs_you(payload: dict, state: str | None) -> bool:
@@ -176,6 +177,13 @@ class State:
         for q in list(self.clients):
             q.put(snap)
 
+    def _credit(self, ses: dict, upto: float):
+        """Save a working session's time since it was last counted (Today: time per agent and project)."""
+        start = ses.get("counted")
+        if ses.get("state") == "working" and start and upto > start:
+            self.stats.add_work(ses.get("agent", ""), ses.get("project", ""), start, upto)
+            ses["counted"] = upto
+
     def _settle(self, was: bool) -> bool:
         """Recompute the overall state after a change; returns the new 'working'."""
         now = self.working
@@ -206,18 +214,21 @@ class State:
         with self.lock:
             was = self.working
             if event == "end":
-                self.sessions.pop(sid, None)
+                if sid in self.sessions:
+                    self._credit(self.sessions.pop(sid), t)
             else:
                 ses = self.sessions.setdefault(sid, {"state": "idle", "agent": agent or "agent", "project": "", "since": None, "last": t})
+                new = {"start": "working", "working": "working", "input": "input", "stop": "idle"}.get(event)
+                if new and new != "working":
+                    self._credit(ses, t)                 # the turn ended (or is waiting on you): save its time
                 ses["last"] = t
                 if agent:
                     ses["agent"] = agent
                 if cwd:
                     ses["project"] = Path(cwd).name
-                new = {"start": "working", "working": "working", "input": "input", "stop": "idle"}.get(event)
                 if new:
                     if new == "working" and ses["state"] != "working":
-                        ses["since"] = t
+                        ses["since"] = ses["counted"] = t
                     ses["state"] = new
             now = self._settle(was)
         if now != was:
@@ -228,6 +239,9 @@ class State:
             time.sleep(30)
             t = time.time()
             with self.lock:
+                for v in self.sessions.values():       # long turns: save their time as they go
+                    if v["state"] == "working":
+                        self._credit(v, min(t, v["last"] + CHECKPOINT_SILENCE))
                 was = self.working
                 gone = [sid for sid, v in self.sessions.items()
                         if (v["state"] != "idle" and t - v["last"] > STALE_AFTER)

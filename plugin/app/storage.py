@@ -4,6 +4,7 @@
   days      seconds spent waiting on agents, per day
   progress  what got done while waiting, per day / applet / unit ("12 cards", "3 sudokus")
   decks     flashcard decks you imported (from Anki): id -> the deck as JSON
+  work      how long each agent worked, per day / agent / project (seconds)
 
 SQLite comes with Python, so this adds nothing to install. Older versions kept the same data in
 storage.json and stats.json; they are imported once and renamed *.imported (kept as a backup).
@@ -21,10 +22,12 @@ CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, update
 CREATE TABLE IF NOT EXISTS days (day TEXT PRIMARY KEY, waited INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS progress (day TEXT NOT NULL, applet TEXT NOT NULL, unit TEXT NOT NULL,
                                      count INTEGER NOT NULL, PRIMARY KEY (day, applet, unit));
+CREATE TABLE IF NOT EXISTS work (day TEXT NOT NULL, agent TEXT NOT NULL, project TEXT NOT NULL,
+                                 seconds REAL NOT NULL, PRIMARY KEY (day, agent, project));
 CREATE TABLE IF NOT EXISTS decks (id TEXT PRIMARY KEY, name TEXT NOT NULL, count INTEGER NOT NULL,
                                   data TEXT NOT NULL, added REAL NOT NULL);
 """
-VERSION = 2
+VERSION = 3
 
 
 class DB:
@@ -141,6 +144,21 @@ class Stats:
                 c.execute("INSERT INTO days VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET waited = waited + excluded.waited",
                           (self._today(), round(seconds)))
 
+    def add_work(self, agent: str, project: str, start: float, end: float):
+        """Credit an agent's working time to its project, split at midnight if it ran past it."""
+        if not (0 < end - start < 24 * 3600):
+            return
+        agent, project = (agent or "agent")[:40], (project or "")[:120]
+        with self.db.lock, self.db.conn as c:
+            while start < end:
+                day = time.strftime("%Y-%m-%d", time.localtime(start))
+                lt = time.localtime(start)
+                midnight = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday + 1, 0, 0, 0, 0, 0, -1))
+                upto = min(end, midnight)
+                c.execute("INSERT INTO work VALUES (?, ?, ?, ?) ON CONFLICT(day, agent, project) DO UPDATE SET seconds = seconds + excluded.seconds",
+                          (day, agent, project, upto - start))
+                start = upto
+
     def add_progress(self, applet: str, unit: str, count: int):
         with self.db.lock, self.db.conn as c:
             c.execute("INSERT INTO progress VALUES (?, ?, ?, ?) ON CONFLICT(day, applet, unit) DO UPDATE SET count = count + excluded.count",
@@ -151,7 +169,9 @@ class Stats:
             c = self.db.conn
             w = c.execute("SELECT waited FROM days WHERE day = ?", (day,)).fetchone()
             totals = dict(c.execute("SELECT unit, SUM(count) FROM progress WHERE day = ? GROUP BY unit", (day,)))
-        return {"waited": w[0] if w else 0, "progress": totals}
+            work = [{"agent": a, "project": p, "seconds": round(n)} for a, p, n in
+                    c.execute("SELECT agent, project, seconds FROM work WHERE day = ? ORDER BY seconds DESC", (day,))]
+        return {"waited": w[0] if w else 0, "progress": totals, "work": work}
 
     def today(self) -> dict:
         return self._summary(self._today())

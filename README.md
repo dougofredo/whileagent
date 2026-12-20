@@ -60,7 +60,8 @@ several agents) · kite `🔔` needs you · kite `✓` just finished. Its menu l
 Don't pop up for 1 hour, Settings… and Quit.
 
 **Time reclaimed:** the home screen and the menu show today's total, e.g. *⏱ today: 17 min of agent time →
-12 cards · 2 puzzles · 3 runs*. Kept locally in `~/.whileagent/whileagent.db`.
+12 cards · 2 puzzles · 3 runs*. The Today tab also lists how long each agent worked on each project today
+(live for turns still running; time spent waiting on your approval doesn't count). Kept locally in `~/.whileagent/whileagent.db`.
 
 **Settings:** the Settings page (or Settings… in the menu) edits `~/.whileagent/config.json`:
 `{"delay": 15, "idle": 3, "focus": false, "menubar": true, "hidden": []}`. `hidden`: applets you switched off. `delay`: seconds of agent work before it appears;
