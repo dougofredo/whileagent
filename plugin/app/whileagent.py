@@ -24,9 +24,13 @@ Settings live in ~/.whileagent/config.json, e.g. {"delay": 15, "focus": false, "
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
+import sys
 import re
+import shutil
+import tempfile
 import os
 import queue
 import threading
@@ -35,11 +39,17 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from storage import DB, Stats, Store
+from anki import AnkiError, convert as anki_convert
+from storage import DB, Decks, Stats, Store
 
 PORT = int(os.environ.get("WHILEAGENT_PORT", 8777))
 WEB = (Path(__file__).parent / "web").resolve()
 HOME = Path.home() / ".whileagent"
+MEDIA = HOME / "media"            # pictures and sounds of imported Anki decks, one folder per deck
+MEDIA_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+               ".svg": "image/svg+xml", ".bmp": "image/bmp", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac",
+               ".wav": "audio/wav", ".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/ogg", ".flac": "audio/flac",
+               ".webm": "audio/webm", ".mp4": "audio/mp4"}
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png",
          ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".wav": "audio/wav"}
@@ -122,6 +132,7 @@ class State:
         db = DB(HOME)
         self.stats = Stats(db)
         self.store = Store(db)
+        self.decks = Decks(db)
         self.on_change = on_change
         self.shown = shown                   # () -> is the window visible?
         self.delay = 15.0                    # seconds of work before showing the game
@@ -246,6 +257,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self.headers.get(CONTROL_HEADER):
             return self.reply(403)
         n = int(self.headers.get("Content-Length") or 0)
+        # only an Anki deck file may be big; everything else the page sends is small
+        if n > (300 * 1024 * 1024 if u.path == "/decks/import" else 60 * 1024 * 1024):
+            self.close_connection = True
+            return self.send_json({"error": "That file is too big (over 300 MB)."}, 413)
         raw = self.rfile.read(n) if n else b""
         if u.path.startswith("/hook/"):
             try:
@@ -297,6 +312,36 @@ class Handler(BaseHTTPRequestHandler):
             # a tool (e.g. the scratchpad) is open: don't auto-hide when the agent finishes
             self.ctl.pinned = (urllib.parse.parse_qs(u.query).get("on") or ["0"])[0] == "1"
             return self.reply(204)
+        if u.path == "/decks/import":
+            # an Anki deck file (.apkg) sent by the page: turn it into a flashcards deck
+            name = (urllib.parse.parse_qs(u.query).get("name") or [""])[0][:200]
+            deck_id = "anki-" + hashlib.sha1(raw).hexdigest()[:12]
+            MEDIA.mkdir(parents=True, exist_ok=True)
+            tmp = Path(tempfile.mkdtemp(dir=MEDIA, prefix=".import-"))   # pictures and sounds land here first
+            try:
+                deck = anki_convert(raw, name, tmp)
+                info = {k: deck.pop(k, 0) for k in ("skipped", "media_files", "media_missing", "media_bytes")}
+                if info["media_files"]:
+                    deck["media"] = deck_id
+                if not self.state.decks.add(deck_id, deck):
+                    return self.send_json({"error": "Too many imported decks: remove some first."}, 413)
+                shutil.rmtree(MEDIA / deck_id, ignore_errors=True)     # importing the same file again replaces it
+                if info["media_files"]:
+                    tmp.rename(MEDIA / deck_id)
+                return self.send_json({"id": deck_id, "name": deck["name"], "count": len(deck["cards"]), **info})
+            except AnkiError as e:
+                return self.send_json({"error": str(e)}, 422)
+            except Exception as e:                       # anything unexpected: say so, don't crash the server thread
+                print(f"anki import failed: {e!r}", file=sys.stderr, flush=True)
+                return self.send_json({"error": "Couldn't read that deck."}, 422)
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+        if u.path == "/decks/remove":
+            deck_id = (urllib.parse.parse_qs(u.query).get("id") or [""])[0]
+            found = self.state.decks.remove(deck_id)
+            if re.fullmatch(r"anki-[0-9a-f]{12}", deck_id):
+                shutil.rmtree(MEDIA / deck_id, ignore_errors=True)
+            return self.reply(204 if found else 404)
         if u.path == "/clipboard":
             return self.reply(204 if copy_to_clipboard(raw[:200_000].decode("utf-8", "replace")) else 501)
         if u.path == "/quit":
@@ -314,6 +359,17 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Host", "") not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"):
                 return self.reply(403)
             return self.send_json(self.state.store.all())
+        if u.path == "/decks" or u.path.startswith("/decks/"):
+            # imported decks, for the flashcards applet (a sandboxed frame, so it needs CORS)
+            if u.path == "/decks":
+                return self.send_json(self.state.decks.list(), cors=True)
+            m = re.fullmatch(r"/decks/(anki-[0-9a-f]{12})/media/([0-9a-f]{16}\.[a-z0-9]{2,5})", u.path)
+            if m:
+                return self.send_media(MEDIA / m.group(1) / m.group(2))
+            data = self.state.decks.get(u.path[len("/decks/"):].removesuffix(".json"))
+            if data is None:
+                return self.reply(404)
+            return self.send_json(json.loads(data), cors=True)
         if u.path == "/stats":
             return self.send_json({"week": self.state.stats.week()})
         if u.path == "/health":
@@ -341,9 +397,46 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def send_json(self, obj):
-        data = json.dumps(obj).encode()
-        self.send_response(200)
+    def send_media(self, f: Path):
+        """A picture or sound of an imported deck. Supports byte ranges: Safari's audio player needs them."""
+        if not f.is_file():
+            return self.reply(404)
+        size = f.stat().st_size
+        start, end = 0, size - 1
+        rng = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", "").strip())
+        if rng and (rng.group(1) or rng.group(2)):
+            if rng.group(1):
+                start = int(rng.group(1))
+                end = min(int(rng.group(2)), size - 1) if rng.group(2) else size - 1
+            else:
+                start = max(0, size - int(rng.group(2)))
+            if start > end:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                return self.end_headers()
+        with open(f, "rb") as fh:
+            fh.seek(start)
+            data = fh.read(end - start + 1)
+        self.send_response(206 if rng and (rng.group(1) or rng.group(2)) else 200)
+        self.send_header("Content-Type", MEDIA_TYPES.get(f.suffix, "application/octet-stream"))
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Accept-Ranges", "bytes")
+        if start or end != size - 1:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        # files come from strangers' decks: never let one run as a page (an SVG could carry a script)
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "private, max-age=86400")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def send_json(self, obj, code: int = 200, cors: bool = False):
+        data = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code)
+        if cors:
+            self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()

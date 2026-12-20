@@ -133,6 +133,7 @@ def status():
 
 
 DATA = ("config.json", "whileagent.db", "whileagent.db-wal", "whileagent.db-shm",    # your settings and progress
+        "media",                                                                          # imported decks' pictures and sounds
         "stats.json", "storage.json", "stats.json.imported", "storage.json.imported")    # (older versions)
 
 

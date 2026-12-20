@@ -3,6 +3,7 @@
   kv        what applets save (game progress, flashcards, notes): key "whileagent:<applet>:<name>" -> JSON text
   days      seconds spent waiting on agents, per day
   progress  what got done while waiting, per day / applet / unit ("12 cards", "3 sudokus")
+  decks     flashcard decks you imported (from Anki): id -> the deck as JSON
 
 SQLite comes with Python, so this adds nothing to install. Older versions kept the same data in
 storage.json and stats.json; they are imported once and renamed *.imported (kept as a backup).
@@ -20,8 +21,10 @@ CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, update
 CREATE TABLE IF NOT EXISTS days (day TEXT PRIMARY KEY, waited INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS progress (day TEXT NOT NULL, applet TEXT NOT NULL, unit TEXT NOT NULL,
                                      count INTEGER NOT NULL, PRIMARY KEY (day, applet, unit));
+CREATE TABLE IF NOT EXISTS decks (id TEXT PRIMARY KEY, name TEXT NOT NULL, count INTEGER NOT NULL,
+                                  data TEXT NOT NULL, added REAL NOT NULL);
 """
-VERSION = 1
+VERSION = 2
 
 
 class DB:
@@ -160,3 +163,35 @@ class Stats:
             day = time.strftime("%Y-%m-%d", time.localtime(time.time() - back * 86400))
             out.append({"date": day, **self._summary(day)})
         return out
+
+
+class Decks:
+    """Flashcard decks imported from Anki. Importing the same file again replaces it (same id, so progress stays)."""
+
+    MAX_DECKS = 200
+
+    def __init__(self, db: DB):
+        self.db = db
+
+    def list(self) -> list[dict]:
+        with self.db.lock:
+            rows = self.db.conn.execute("SELECT id, name, count FROM decks ORDER BY added").fetchall()
+        return [{"id": i, "name": n, "count": c} for i, n, c in rows]
+
+    def get(self, deck_id: str) -> str | None:
+        with self.db.lock:
+            row = self.db.conn.execute("SELECT data FROM decks WHERE id = ?", (deck_id,)).fetchone()
+        return row[0] if row else None
+
+    def add(self, deck_id: str, deck: dict) -> bool:
+        with self.db.lock, self.db.conn as c:
+            if c.execute("SELECT COUNT(*) FROM decks WHERE id != ?", (deck_id,)).fetchone()[0] >= self.MAX_DECKS:
+                return False
+            c.execute("INSERT INTO decks VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, "
+                      "count = excluded.count, data = excluded.data",
+                      (deck_id, deck["name"], len(deck["cards"]), json.dumps(deck, ensure_ascii=False), time.time()))
+        return True
+
+    def remove(self, deck_id: str) -> bool:
+        with self.db.lock, self.db.conn as c:
+            return c.execute("DELETE FROM decks WHERE id = ?", (deck_id,)).rowcount > 0

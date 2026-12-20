@@ -147,3 +147,9 @@ stubborn reply; hints, streaks, resumes mid-puzzle), **Next prompt** (a scratchp
 tagged with the project, one-click copy, and a copy card on the home screen when your agent is done),
 **Runner** (endless runner) and **Flashcards** (spaced repetition; add a deck as
 `web/applets/flashcards/decks/<id>.json` and list it in `decks/index.json`).
+
+**Anki decks:** Learn → *Find decks on AnkiWeb* to download any shared deck (`.apkg`), then *Import deck…*: it
+appears in Flashcards' deck menu. Old and new Anki formats work, including cloze cards, pictures and sounds
+(a ▶ button, or S; sounds never play by themselves). Cards are shown as plain text plus their pictures, never the
+deck's own HTML. Imported decks are kept in `whileagent.db`, their pictures and sounds in `~/.whileagent/media/`;
+remove a deck from the same page.
