@@ -54,7 +54,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png",
          ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".wav": "audio/wav"}
 HIDE_DELAY = 1.6  # seconds the "done" card stays up before the window hides
-DEFAULTS = {"delay": 15, "focus": False, "idle": 3, "menubar": True, "hidden": [], "pick": "last"}   # idle: seconds without typing before the popup may appear (0 = off)
+DEFAULTS = {"delay": 15, "focus": False, "idle": 3, "menubar": True, "hidden": [], "pick": "last", "labels": False}   # idle: seconds without typing before the popup may appear (0 = off)
 CONTROL_HEADER = "X-WhileAgent"   # required on every POST: pages from other origins can't send it without our consent
 
 
@@ -106,7 +106,7 @@ def clean_settings(new: dict) -> dict:
         out["delay"] = float(new["delay"])
     if num(new.get("idle")) and 0 <= new["idle"] <= 60:
         out["idle"] = float(new["idle"])
-    for k in ("focus", "menubar"):
+    for k in ("focus", "menubar", "labels"):
         if isinstance(new.get(k), bool):
             out[k] = new[k]
     if new.get("pick") in ("last", "smart"):          # what opens: the last game, or Smart mode (Health / flashcards first)

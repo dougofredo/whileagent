@@ -36,6 +36,11 @@
   .nav .badge { position:absolute; top:5px; right:9px; width:7px; height:7px; border-radius:50%; background:var(--warn); display:none; }
   .nav .badge.on { display:block; }
   #rail .grow { flex:1; }
+  /* sidebar labels are off by default (Settings → Sidebar labels): icons only, a narrower rail, names on hover */
+  body:not(.labels) { grid-template-columns:52px 1fr; }
+  body:not(.labels) .nav span { display:none; }
+  body:not(.labels) .nav { padding:9px 0; }
+  body:not(.labels) .nav .badge { top:4px; right:7px; }
 
   /* ---------------------------------------------------------------- status strip */
   #strip { position:relative; display:flex; align-items:center; gap:10px; padding:0 8px 0 14px; border-bottom:1px solid var(--line); background:var(--bg); }
@@ -169,7 +174,7 @@
     <defs>
       <g id="i-home"><path d="M5 1h2v1H5zM4 2h4v1H4zM3 3h6v1H3zM2 4h8v1H2zM1 5h10v1H1zM2 6h1v5H2zM9 6h1v5H9zM2 10h8v1H2zM5 7h2v4H5z"/></g>
       <g id="i-games"><path d="M2 3h8v1H2zM1 4h1v5H1zM10 4h1v5h-1zM2 9h2v1H2zM8 9h2v1H8zM4 8h4v1H4zM3 5h1v3H3zM2 6h3v1H2zM8 5h1v1H8zM9 6h1v1H9zM7 6h1v1H7z"/></g>
-      <g id="i-learn"><path d="M3 1h8v1H3zM10 2h1v6h-1zM1 3h8v1H1zM1 4h1v7H1zM8 4h1v7H8zM1 10h8v1H1zM3 6h4v1H3zM3 8h3v1H3z"/></g>
+      <g id="i-learn"><path d="M4 1h4v1H4zM2 2h8v1H2zM0 3h12v1H0zM2 4h8v1H2zM4 5h4v1H4zM3 6h1v3H3zM8 6h1v3H8zM3 9h6v1H3zM11 4h1v4h-1zM10 8h2v2h-2z"/></g>
       <g id="i-notes"><path d="M9 1h2v2H9zM8 2h2v2H8zM7 3h2v2H7zM6 4h2v2H6zM5 5h2v2H5zM4 6h2v2H4zM3 7h2v2H3zM2 8h2v2H2zM1 10h1v1H1zM6 10h5v1H6z"/></g>
       <g id="i-health"><path d="M2 2h3v1H2zM7 2h3v1H7zM1 3h1v3H1zM5 3h2v1H5zM10 3h1v3h-1zM2 6h1v1H2zM9 6h1v1H9zM3 7h1v1H3zM8 7h1v1H8zM4 8h1v1H4zM7 8h1v1H7zM5 9h2v1H5z"/></g>
       <g id="i-today"><path d="M1 10h10v1H1zM2 6h2v4H2zM5 3h2v7H5zM8 7h2v3H8z"/></g>
@@ -246,6 +251,7 @@
           <label class="setting"><span class="body">Wait for a typing pause<small>seconds without typing, so it never lands mid-sentence (0 = off)</small></span><input type="number" name="idle" min="0" max="60" step="1"></label>
           <label class="setting"><span class="body">What opens<small>Smart: a Health break if one is due, else flashcards if today's aren't done, else your last game</small></span><select name="pick"><option value="last">Remember last</option><option value="smart">Smart</option></select></label>
           <label class="setting"><span class="body">Take keyboard focus<small>when the window appears</small></span><span class="switch"><input type="checkbox" name="focus"><i></i></span></label>
+          <label class="setting"><span class="body">Sidebar labels<small>names under the icons on the left (the icons alone show the name on hover)</small></span><span class="switch"><input type="checkbox" name="labels"><i></i></span></label>
           <label class="setting"><span class="body">Menu-bar icon<small>status at a glance (applies after a restart)</small></span><span class="switch"><input type="checkbox" name="menubar"><i></i></span></label>
         </div>
         <div id="saveRow"><button class="pill primary" type="submit">Save</button><span id="saveMsg"></span></div>
@@ -352,7 +358,7 @@ const entryOf = (id) => `/applets/${id}/${String(info(id).entry || 'index.html')
 const saved = (id, k) => { try { return JSON.parse(localStorage.getItem(`whileagent:${id}:${k}`)); } catch (e) { return null; } };
 
 async function loadApplets() {
-  try { const cfg = (await (await fetch('/health')).json()).config || {}; hidden = new Set(cfg.hidden || []); pickMode = cfg.pick === 'smart' ? 'smart' : 'last'; } catch (e) {}
+  try { const cfg = (await (await fetch('/health')).json()).config || {}; hidden = new Set(cfg.hidden || []); pickMode = cfg.pick === 'smart' ? 'smart' : 'last'; document.body.classList.toggle('labels', !!cfg.labels); } catch (e) {}
   // Health's cooldowns start counting from your first day with WhileAgent, so nothing is "due" right after installing
   if (!localStorage.getItem('whileagent:health:since')) keep('whileagent:health:since', JSON.stringify(Date.now()));
   const ids = await (await fetch('/applets/index.json')).json();
@@ -742,6 +748,7 @@ async function loadSettings() {
   const f = $('settingsForm');
   f.delay.value = cfg.delay; f.idle.value = cfg.idle; f.focus.checked = !!cfg.focus; f.menubar.checked = cfg.menubar !== false;
   f.pick.value = cfg.pick === 'smart' ? 'smart' : 'last';
+  f.labels.checked = !!cfg.labels;
   $('saveMsg').textContent = '';
   renderSwitches();
 }
@@ -771,9 +778,9 @@ function toastMsg(t) { const m = $('switchMsg'); m.textContent = t; setTimeout((
 $('settingsForm').onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target;
-  const r = await control('/config', JSON.stringify({ delay: +f.delay.value, idle: +f.idle.value, focus: f.focus.checked, menubar: f.menubar.checked, pick: f.pick.value }));
+  const r = await control('/config', JSON.stringify({ delay: +f.delay.value, idle: +f.idle.value, focus: f.focus.checked, menubar: f.menubar.checked, pick: f.pick.value, labels: f.labels.checked }));
   $('saveMsg').textContent = r.ok ? 'Saved ✓' : 'Could not save';
-  if (r.ok) { pickMode = f.pick.value; render(); }
+  if (r.ok) { pickMode = f.pick.value; document.body.classList.toggle('labels', f.labels.checked); render(); }
 };
 
 // ---------------------------------------------------------------- banners

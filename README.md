@@ -64,7 +64,8 @@ Don't pop up for 1 hour, Settings… and Quit.
 (live for turns still running; time spent waiting on your approval doesn't count). Kept locally in `~/.whileagent/whileagent.db`.
 
 **Settings:** the Settings page (or Settings… in the menu) edits `~/.whileagent/config.json`:
-`{"delay": 15, "idle": 3, "focus": false, "menubar": true, "hidden": [], "pick": "last"}`. `hidden`: applets you switched off.
+`{"delay": 15, "idle": 3, "focus": false, "menubar": true, "hidden": [], "pick": "last", "labels": false}`. `hidden`: applets you switched off.
+`labels`: names under the sidebar icons (off by default; hover an icon for its name).
 `pick`: what opens while you wait: `"last"` (your last game) or `"smart"` (a Health break if one is due, else Flashcards
 if you haven't done 10 cards today, else your last game). `delay`: seconds of agent work before it appears;
 `idle`: it waits until you have stopped typing this long (0 = off); `focus`: take the keyboard when appearing.
