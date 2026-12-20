@@ -27,7 +27,14 @@ Claude-only alternative: `claude plugin marketplace add dougofredo/whileagent` t
 Needs macOS for the popup window (the page at http://127.0.0.1:8777 works anywhere). The app starts by itself with your next session;
 the first start installs its one dependency (pywebview).
 
-Commands: `/whileagent:on`, `/whileagent:off`, `/whileagent:status`, `/whileagent:show` (open it now).
+It also adds a **`whileagent` command** for your terminal:
+
+```
+whileagent status          whileagent show           whileagent on / off
+whileagent setup cursor    whileagent uninstall      whileagent help
+```
+
+Inside Claude Code the same things are `/whileagent:status`, `/whileagent:show`, `/whileagent:on`, `/whileagent:off`.
 
 ### Other agents
 
@@ -65,15 +72,15 @@ Try it without installing: `claude --plugin-dir ./plugin`.
 
 ## Uninstall
 
-Any one of these removes WhileAgent from every agent and from this computer:
-
 ```
-/whileagent:uninstall                                  # inside Claude Code
-curl -fsSL https://raw.githubusercontent.com/dougofredo/whileagent/main/uninstall.sh | sh
-sh uninstall.sh                                        # from a clone
+whileagent uninstall
 ```
 
-It stops the app, removes the Claude Code plugin, and takes WhileAgent's entries out of each agent's hooks file
+That removes WhileAgent from every agent and from this computer. Other ways to do the same:
+`/whileagent:uninstall` inside Claude Code, `sh uninstall.sh` from a clone, or (if the `whileagent` command is gone)
+`curl -fsSL https://raw.githubusercontent.com/dougofredo/whileagent/main/uninstall.sh | sh`.
+
+It stops the app, removes the Claude Code plugin and the `whileagent` command, and takes WhileAgent's entries out of each agent's hooks file
 without touching anything else:
 
 - If you haven't changed the file since installing, it is put back **byte for byte** as it was (the backup is then deleted).
@@ -82,7 +89,7 @@ without touching anything else:
   and the pre-WhileAgent copy (`<file>.whileagent-backup`) is left next to it for you to delete.
 
 Your settings and game progress (`~/.whileagent/config.json` and `whileagent.db`) are kept in case you
-come back. Add `--purge` to delete them too (`/whileagent:uninstall --purge`, `sh uninstall.sh --purge`, or `| sh -s -- --purge` after the curl line).
+come back. Add `--purge` to delete them too: `whileagent uninstall --purge` (or `/whileagent:uninstall --purge`, `sh uninstall.sh --purge`, `| sh -s -- --purge`).
 uv and Python are left alone. Restart any open Claude Code session afterwards.
 
 To disconnect just one agent and keep the rest: `/whileagent:unsetup cursor` (or codex, copilot, droid, antigravity).

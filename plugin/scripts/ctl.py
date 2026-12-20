@@ -1,9 +1,13 @@
 """WhileAgent control. Works the same on macOS, Linux and Windows.
 
-    python3 ctl.py on | off | show | status | launch
-    python3 ctl.py setup   [cursor] [codex] [copilot] [droid] [antigravity]
-    python3 ctl.py unsetup [cursor] [codex] [copilot] [droid] [antigravity]
-    python3 ctl.py uninstall [--purge]     remove WhileAgent from every agent and this computer
+The installer puts a `whileagent` command on your PATH that runs this file, so these all work as
+`whileagent <command>` (or `--command`):
+
+    on | off | show | status | launch | help
+    setup   [cursor] [codex] [copilot] [droid] [antigravity]
+    unsetup [cursor] [codex] [copilot] [droid] [antigravity]
+    uninstall [--purge]          remove WhileAgent from every agent and this computer
+    install-command              (re)create the `whileagent` command (the installer runs this)
 """
 
 from __future__ import annotations
@@ -23,6 +27,8 @@ STATE = Path.home() / ".whileagent"
 PORT = int(os.environ.get("WHILEAGENT_PORT") or 8777)
 BASE = f"http://127.0.0.1:{PORT}"
 WINDOWS = os.name == "nt"
+COMMAND = Path.home() / ".local" / "bin" / "whileagent"     # the `whileagent` command (same folder uv uses)
+COMMAND_MARK = "# whileagent command, made by WhileAgent's installer"
 
 
 def call(path: str, post: bool = False, timeout: float = 1.0):
@@ -138,7 +144,7 @@ def uninstall(purge: bool):
         end = time.time() + 5
         while running() and time.time() < end:
             time.sleep(0.2)
-        print("✓ app stopped" if not running() else "! the app is still running; quit it from the menu-bar ⏳", flush=True)
+        print("✓ app stopped" if not running() else "! the app is still running; quit it from its menu-bar icon", flush=True)
     # hooks of the other agents (only WhileAgent's entries; see setup_hooks.write_back)
     subprocess.call([sys.executable, str(HERE / "setup_hooks.py"), "remove"])
     # the Claude Code plugin
@@ -148,10 +154,13 @@ def uninstall(purge: bool):
             r = subprocess.run([claude, "plugin", "uninstall", "whileagent@whileagent"], capture_output=True, text=True, timeout=60)
             subprocess.run([claude, "plugin", "marketplace", "remove", "whileagent"], capture_output=True, text=True, timeout=60)
             sys.stdout.flush()
-            print("✓ claude: plugin removed (open Claude Code sessions drop it when restarted)" if r.returncode == 0
+            print("✓ claude: plugin removed" if r.returncode == 0
                   else "- claude: plugin was not installed")
         except (OSError, subprocess.TimeoutExpired):
             print("! claude: could not remove the plugin; run: claude plugin uninstall whileagent@whileagent")
+    # the `whileagent` command
+    if remove_command():
+        print(f"✓ removed the whileagent command ({COMMAND})")
     # WhileAgent's own folder
     if STATE.exists():
         keep = [] if purge else [f for f in DATA if (STATE / f).exists()]
@@ -168,15 +177,73 @@ def uninstall(purge: bool):
         else:
             print(f"✓ cleaned {STATE}: kept your settings and progress ({', '.join(keep)})")
             print("  To delete those too, add --purge (or delete the folder: rm -rf ~/.whileagent)")
-    print("Not touched: uv and Python (other tools use them).")
+
+
+def install_command() -> None:
+    """Create ~/.local/bin/whileagent, a tiny script that runs this file. Never replaces someone else's file."""
+    if WINDOWS:
+        return                                   # TODO: a whileagent.cmd for Windows
+    if COMMAND.exists() and COMMAND_MARK not in COMMAND.read_text(errors="replace"):
+        print(f"! {COMMAND} already exists and isn't WhileAgent's: left alone. Use: python3 {HERE / 'ctl.py'} …")
+        return
+    COMMAND.parent.mkdir(parents=True, exist_ok=True)
+    ctl = HERE / "ctl.py"
+    COMMAND.write_text(f"""#!/bin/sh
+{COMMAND_MARK} ("whileagent uninstall" removes it)
+CTL='{ctl}'
+if [ ! -f "$CTL" ]; then
+  echo "WhileAgent isn't installed any more ($CTL is gone). Remove this command: rm $0" >&2
+  exit 1
+fi
+WHILEAGENT_COMMAND=whileagent exec python3 "$CTL" "$@"
+""")
+    COMMAND.chmod(0o755)
+    on_path = str(COMMAND.parent) in os.environ.get("PATH", "").split(os.pathsep)
+    print(f"✓ command: whileagent (try: whileagent help)" + ("" if on_path else
+          f"\n  {COMMAND.parent} isn't on your PATH yet: open a new terminal, or add it to your shell profile"))
+
+
+def remove_command() -> bool:
+    try:
+        if COMMAND.exists() and COMMAND_MARK in COMMAND.read_text(errors="replace"):
+            COMMAND.unlink()
+            return True
+    except OSError:
+        pass
+    return False
+
+
+HELP = """WhileAgent: a quick game or a few flashcards while your coding agent works.
+
+  {p} status                 is it running, and the settings
+  {p} show                   open the window now
+  {p} on | off               turn the popup on or off
+  {p} setup cursor codex …   connect more agents (cursor, codex, copilot, droid, antigravity)
+  {p} unsetup cursor …       disconnect agents
+  {p} uninstall              remove WhileAgent (keeps your progress)
+  {p} uninstall --purge      remove it and your progress too
+
+Home screen: http://127.0.0.1:8777 · settings: ~/.whileagent/config.json · https://whileagent.app"""
 
 
 def hooks(action: str, agents: list[str]):
     subprocess.call([sys.executable, str(HERE / "setup_hooks.py"), action, *agents])
 
 
+COMMANDS = ("launch", "on", "off", "show", "status", "setup", "unsetup", "uninstall", "install-command", "help")
+
+
 def main(argv: list[str]) -> int:
-    cmd = argv[1] if len(argv) > 1 else ""
+    cmd = argv[1] if len(argv) > 1 else "help"
+    if cmd.lstrip("-") in COMMANDS or cmd in ("-h",):     # whileagent --uninstall works too
+        cmd = "help" if cmd == "-h" else cmd.lstrip("-")
+    prog = os.environ.get("WHILEAGENT_COMMAND") or f"python3 {Path(argv[0]).name}"
+    if cmd == "help":
+        print(HELP.format(p=prog))
+        return 0
+    if cmd not in COMMANDS:
+        print(f"unknown command: {cmd}\n\n" + HELP.format(p=prog), file=sys.stderr)
+        return 2
     if cmd != "uninstall":
         STATE.mkdir(parents=True, exist_ok=True)
     if cmd == "launch":
@@ -195,9 +262,8 @@ def main(argv: list[str]) -> int:
         hooks("remove", argv[2:])
     elif cmd == "uninstall":
         uninstall(purge="--purge" in argv[2:])
-        return 0
-    else:
-        print("usage: ctl.py on|off|show|status|launch|setup [agents…]|unsetup [agents…]|uninstall [--purge]")
+    elif cmd == "install-command":
+        install_command()
     return 0
 
 

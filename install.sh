@@ -22,7 +22,10 @@ say()  { printf '  %s\n' "$*"; }
 head() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
 # ---------------------------------------------------------------- where the code is
-HERE="$(cd "$(dirname "$0" 2>/dev/null)" 2>/dev/null && pwd || true)"
+HERE=""                                        # the folder this script is in, if it was run as a file
+case "$(basename "$0" 2>/dev/null)" in             # (piped from curl, $0 is just "sh": then there is none)
+  install.sh) HERE="$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)" ;;
+esac
 if [ -n "$HERE" ] && [ -f "$HERE/plugin/.claude-plugin/plugin.json" ]; then
   SRC="$HERE"                                  # running from a clone
 else
@@ -113,6 +116,8 @@ if [ -n "$OTHERS" ]; then
   python3 "$SRC/plugin/scripts/setup_hooks.py" install $OTHERS | sed 's/^/  /'
 fi
 
+python3 "$SRC/plugin/scripts/ctl.py" install-command | sed 's/^/  /'
+
 head "Done"
 wants cursor && say "Cursor: restart Cursor once so it loads the hooks."
 wants codex  && say "Codex: run /hooks once in Codex and trust the WhileAgent hooks."
@@ -121,4 +126,4 @@ wants droid  && say "Droid: picks up the hooks by itself (check with /hooks)."
 wants antigravity && say "Antigravity: start a new conversation (CLI: check with /hooks; IDE: … > Customizations > Hooks)."
 say "WhileAgent opens by itself when an agent works for more than 15 seconds."
 say "Home screen any time: http://127.0.0.1:8777  ·  settings: $STATE/config.json"
-say "To remove it later: sh $SRC/uninstall.sh   (or /whileagent:uninstall in Claude Code)"
+say "Manage it with the whileagent command: whileagent help · whileagent uninstall"

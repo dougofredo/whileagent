@@ -12,7 +12,9 @@ Works the same on macOS, Linux and Windows.
 
 from __future__ import annotations
 
+import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -54,6 +56,43 @@ def log(agent: str, event: str):
         f.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def claude_uninstalled() -> bool:
+    """True when Claude Code no longer lists the plugin. Then this hook comes from a session that was
+    open before `claude plugin uninstall` (it keeps the hooks it loaded until restarted), and must not
+    bring WhileAgent back. `claude --plugin-dir …` (trying it without installing) isn't listed either,
+    so that case is let through."""
+    try:
+        data = json.loads((Path.home() / ".claude" / "plugins" / "installed_plugins.json").read_text(encoding="utf-8"))
+        plugins = data.get("plugins", data)
+    except (OSError, ValueError, AttributeError):
+        return False                         # can't tell: behave as installed
+    if any(str(k).startswith("whileagent@") for k in plugins):
+        return False
+    return not started_with_plugin_dir()
+
+
+def started_with_plugin_dir() -> bool:
+    """Was this hook started (through a shell or two) by `claude --plugin-dir …`? POSIX only."""
+    if os.name == "nt":
+        return False
+    pid = os.getppid()
+    for _ in range(4):
+        try:
+            out = subprocess.run(["ps", "-o", "ppid=,command=", "-p", str(pid)], capture_output=True, text=True, timeout=0.5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return False
+        if not out:
+            return False
+        ppid, _, command = out.partition(" ")
+        words = command.split()          # "claude --plugin-dir …", or "node …/claude/cli.js --plugin-dir …"
+        if "--plugin-dir" in words and any("claude" in w for w in words[:3]):
+            return True
+        pid = int(ppid) if ppid.isdigit() else 0
+        if pid <= 1:
+            return False
+    return False
+
+
 def main(argv: list[str]) -> None:
     event = argv[1] if len(argv) > 1 else ""
     agent = argv[2] if len(argv) > 2 else "claude"
@@ -64,6 +103,8 @@ def main(argv: list[str]) -> None:
     try:
         if (STATE / "off").exists():
             return
+        if agent == "claude" and claude_uninstalled():
+            return                           # a Claude session opened before you uninstalled: stay gone
         if not (STATE / "root").exists() and event not in ("session", "start"):
             return                           # uninstalled: a last hook from a still-open session leaves no trace
         STATE.mkdir(parents=True, exist_ok=True)
