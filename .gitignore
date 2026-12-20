@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 .DS_Store
 legacy/
+
+# drawing sheets with pasted reference logos: keep local, never publish (clean icons are in assets/brand/agents)
+assets/logo/
