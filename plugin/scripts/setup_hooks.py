@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
+import tempfile
 import sys
 from pathlib import Path
 
@@ -165,12 +165,50 @@ def dumps(data: dict, like: str = "") -> str:
     return json.dumps(data, indent=indent, ensure_ascii=False) + "\n"
 
 
+def atomic_write(path: Path, data: str | bytes, mode: int | None = None):
+    """Replace a file in one step: write a temporary file next to it, then rename it over the old one.
+    If anything goes wrong halfway, the old file is still there, whole. Also:
+    - keeps the file's permissions (new files get the usual ones, or `mode`);
+    - a symlink (dotfiles kept in a git repo) stays a symlink: the real file behind it is updated;
+    - a file with Windows line endings (CRLF) keeps them."""
+    target = path.resolve() if path.is_symlink() else path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    raw = data.encode("utf-8") if isinstance(data, str) else data
+    if isinstance(data, str) and target.exists():
+        try:
+            if b"\r\n" in target.read_bytes():
+                raw = raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        except OSError:
+            pass
+    if mode is None:
+        if target.exists():
+            mode = target.stat().st_mode & 0o7777
+        else:
+            umask = os.umask(0)
+            os.umask(umask)
+            mode = 0o666 & ~umask
+    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".whileagent-tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(raw)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, mode)
+        os.replace(tmp, target)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def save(path: Path, data: dict):
     path.parent.mkdir(parents=True, exist_ok=True)
     old = path.read_text(encoding="utf-8") if path.exists() else ""
     if path.exists() and not backup_of(path).exists():
-        shutil.copy2(path, backup_of(path))          # the file as it was before WhileAgent touched it
-    path.write_text(dumps(data, old), encoding="utf-8")
+        atomic_write(backup_of(path), path.read_bytes())   # the file as it was before WhileAgent touched it
+    atomic_write(path, dumps(data, old))
 
 
 def tidy(data: dict, original: dict) -> dict:
@@ -196,13 +234,13 @@ def write_back(path: Path, data: dict) -> str:
             original = None
     data = tidy(data, original if isinstance(original, dict) else {})
     if isinstance(original, dict) and data == original:
-        shutil.copy2(backup, path)
+        atomic_write(path, backup.read_bytes())      # the original bytes, put back in one step
         backup.unlink()
         return "restored exactly as it was before WhileAgent"
     if not backup.exists() and not data:
         path.unlink()
         return "deleted (WhileAgent had created it)"
-    path.write_text(dumps(data, path.read_text(encoding="utf-8")), encoding="utf-8")
+    atomic_write(path, dumps(data, path.read_text(encoding="utf-8")))
     if backup.exists():
         return f"WhileAgent's entries removed, your other changes kept (the pre-WhileAgent copy is {backup.name}; delete it once you're happy)"
     return "WhileAgent's entries removed, everything else kept"
@@ -235,8 +273,7 @@ def install(agent: str):
     if spec["shape"] == "copilot":                        # our own file: write it whole
         hooks = {ev: [{"type": "command", "bash": command(agent, ours), "powershell": command(agent, ours), "timeoutSec": 5}]
                  for ev, ours in spec["events"].items()}
-        spec["file"].parent.mkdir(parents=True, exist_ok=True)
-        spec["file"].write_text(json.dumps({"version": 1, "hooks": hooks}, indent=2) + "\n")
+        atomic_write(spec["file"], json.dumps({"version": 1, "hooks": hooks}, indent=2) + "\n")
         print(f"✓ {agent}: hooks written to {spec['file']} (beta)")
         return
     if spec["shape"] == "antigravity":                    # our own named block in a shared file
@@ -321,9 +358,8 @@ def main():
         return
     if action == "install":
         STATE.mkdir(exist_ok=True)
-        LAUNCHER.write_text(LAUNCHER_SCRIPT)
-        LAUNCHER.chmod(0o755)
-        (STATE / "root").write_text(f"{ROOT}\n")
+        atomic_write(LAUNCHER, LAUNCHER_SCRIPT, mode=0o755)
+        atomic_write(STATE / "root", f"{ROOT}\n")
     for n in names:
         (install if action == "install" else remove)(n)
     if action == "remove" and not any(installed(n) for n in AGENTS):
