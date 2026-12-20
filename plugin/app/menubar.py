@@ -1,9 +1,12 @@
 """WhileAgent's menu-bar icon (macOS): agent status at a glance and a small menu.
 
-    ⏳            nothing running
-    ⏳ 0:42       an agent is working (⏳ 2 · 0:42 when several are)
-    🔔           an agent needs you
-    ✓            just finished (for a minute)
+    kite            nothing running
+    kite 0:42       an agent is working: the kite's eyes blink (kite 2 · 0:42 when several are)
+    kite 🔔         an agent needs you
+    kite ✓          just finished (for a minute)
+
+The kite is a template image (icons/menubar*.png, made by tools/brand/menubar-frames.mjs), so macOS
+draws it black or white to match the menu bar. If the images are missing it falls back to ⏳.
 
 Uses PyObjC, which comes with pywebview on macOS. Must be started after the Cocoa app is running
 (from webview.start's callback); does nothing on other systems.
@@ -15,6 +18,11 @@ import os
 import threading
 import time
 import webbrowser
+from pathlib import Path
+
+ICONS = Path(__file__).parent / "icons"
+FRAMES = 8
+FRAME_TIME = 0.2      # seconds per frame: the same 1.6 s blink as the SVG
 
 NAMES = {"claude": "Claude", "cursor": "Cursor", "codex": "Codex", "copilot": "Copilot",
          "droid": "Droid", "antigravity": "Antigravity"}
@@ -38,6 +46,10 @@ class MenuBar:
         self.actions: dict[int, callable] = {}
         self.done_at = 0.0
         self.last_menu_key = None
+        self.still = None          # NSImage (kite, eyes open), or None: then the title shows ⏳
+        self.frames: list = []
+        self.frame = 0
+        self.working = False
 
     # ------------------------------------------------------------------ start
     def start(self) -> bool:
@@ -68,20 +80,64 @@ class MenuBar:
 
         self.target = WhileAgentMenuTarget.alloc().init()
         self.item = NSStatusBar.systemStatusBar().statusItemWithLength_(NSVariableStatusItemLength)
-        self.item.button().setTitle_("⏳")
-        self.item.button().setToolTip_("WhileAgent")
+        self._load_icons()
+        button = self.item.button()
+        if self.still is not None:
+            from AppKit import NSImageLeft
+            button.setImage_(self.still)
+            button.setImagePosition_(NSImageLeft)
+            button.setTitle_("")
+        else:
+            button.setTitle_("⏳")
+        button.setToolTip_("WhileAgent")
         menu = NSMenu.alloc().init()
         menu.setAutoenablesItems_(False)
         self.item.setMenu_(menu)
         self._update()
 
+    def _load_icons(self):
+        from AppKit import NSImage
+
+        def load(name):
+            img = NSImage.alloc().initWithContentsOfFile_(str(ICONS / name))
+            if img is None:
+                return None
+            img.setSize_((18, 18))
+            img.setTemplate_(True)
+            return img
+
+        self.still = load("menubar.png")
+        frames = [load(f"menubar-{i}.png") for i in range(FRAMES)]
+        self.frames = frames if self.still is not None and all(frames) else []
+
+    @staticmethod
+    def _reduce_motion() -> bool:
+        try:
+            from AppKit import NSWorkspace
+            return bool(NSWorkspace.sharedWorkspace().accessibilityDisplayShouldReduceMotion())
+        except Exception:
+            return False
+
     # ------------------------------------------------------------------ refresh
     def _loop(self):
         from PyObjCTools import AppHelper
+        tick = 0
         while True:
-            time.sleep(1)
-            if self.item is not None:
+            time.sleep(FRAME_TIME)
+            if self.item is None:
+                continue
+            tick += 1
+            if tick % round(1 / FRAME_TIME) == 0:
                 AppHelper.callAfter(self._update)
+            elif self.working and self.frames:
+                AppHelper.callAfter(self._blink)
+
+    def _blink(self):
+        """Next animation frame while an agent works (still icon if Reduce motion is on)."""
+        if not self.working or not self.frames or self._reduce_motion():
+            return
+        self.frame = (self.frame + 1) % FRAMES
+        self.item.button().setImage_(self.frames[self.frame])
 
     def _snapshot(self) -> dict:
         with self.state.lock:
@@ -92,14 +148,16 @@ class MenuBar:
         working = s["working"]
         if not working and s["reason"] == "done" and s["list"]:
             self.done_at = max(r["last"] for r in s["list"])   # when the last session finished
+        icon = "" if self.still is not None else "⏳"      # the kite image sits left of the text
+        pad = " "
         if working:
             t = _clock(now - (s["since"] or now))
-            return f"⏳ {s['count']} · {t}" if s["count"] > 1 else f"⏳ {t}"
+            return f"{icon}{pad}{s['count']} · {t}" if s["count"] > 1 else f"{icon}{pad}{t}"
         if any(r["state"] == "input" for r in s["list"]):
-            return "🔔"
+            return f"{icon}{pad}🔔"
         if now - self.done_at < DONE_SHOWN_FOR:
-            return "✓"
-        return "⏳"
+            return f"{icon}{pad}✓"
+        return icon
 
     def _update(self):
         s = self._snapshot()
@@ -107,6 +165,10 @@ class MenuBar:
         button = self.item.button()
         if button.title() != title:
             button.setTitle_(title)
+        was, self.working = self.working, bool(s["working"])
+        if was and not self.working and self.still is not None:
+            self.frame = 0
+            button.setImage_(self.still)          # eyes open again when the work stops
         # rebuild the menu only when what it shows changes (minutes, not seconds)
         rows = []
         order = {"input": 0, "working": 1, "idle": 2}

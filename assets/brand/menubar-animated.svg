@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="24" height="24" role="img" aria-label="whileagent menu bar icon">
+  <defs>
+    <style>
+      @keyframes dot-blink-disappear {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        45%, 55% { opacity: 0.08; transform: scale(0.55); }
+      }
+      .dot-left, .dot-right {
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+      .dot-left {
+        animation: dot-blink-disappear 1.6s ease-in-out infinite;
+      }
+      .dot-right {
+        animation: dot-blink-disappear 1.6s ease-in-out 0.2s infinite;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .dot-left, .dot-right { animation: none; }
+      }
+    </style>
+  </defs>
+
+  <g transform="rotate(-14 60 58)">
+    <path d="M 60 12 L 104 50 L 60 88 L 16 50 Z" fill="none" stroke="currentColor" stroke-width="7.5" stroke-linejoin="round" />
+    <path d="M 16 50 Q 60 20 104 50" fill="none" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" />
+    <line x1="60" y1="12" x2="60" y2="88" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" />
+    <path d="M 60 88 L 76 108 L 44 108 Z" fill="none" stroke="currentColor" stroke-width="7" stroke-linejoin="round" />
+    <circle class="dot-left" cx="43" cy="56" r="8.5" fill="currentColor" />
+    <circle class="dot-right" cx="77" cy="56" r="8.5" fill="currentColor" />
+  </g>
+</svg>

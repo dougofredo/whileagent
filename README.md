@@ -1,8 +1,12 @@
+<p align="center"><img src="assets/brand/icon-animated.svg" width="112" alt="WhileAgent kite logo"></p>
+
 # WhileAgent
 
-A Claude Code plugin: a small popup with a quick game or flashcards while Claude works.
-It appears after 15 seconds of work (quick answers never pop up), stays on top without
-stealing your typing, and hides when Claude is done or needs you.
+A small popup with a quick game, a coding quiz or flashcards while your coding agent works: Claude Code,
+Cursor, Codex, Copilot CLI, Factory Droid or Antigravity. It appears after 15 seconds of work (quick answers
+never pop up), stays on top without stealing your typing, and hides when the agent is done or needs you.
+
+**Website, docs and a playable applet library: [whileagent.app](https://whileagent.app)**
 
 ## Install
 
@@ -13,8 +17,9 @@ curl -fsSL https://raw.githubusercontent.com/dougofredo/whileagent/main/install.
 ```
 
 - **Claude Code**: installed as a plugin.
-- **Cursor / Codex**: entries added to `~/.cursor/hooks.json` / `~/.codex/hooks.json`. Your own hooks are kept and a backup is saved.
-- Installs [uv](https://docs.astral.sh/uv/) if you don't have it.
+- **Cursor, Codex, Copilot CLI, Droid, Antigravity**: WhileAgent's entries are added to each one's hooks file
+  (see [Other agents](#other-agents)). Your own hooks are kept and a backup is saved.
+- Installs [uv](https://docs.astral.sh/uv/) if you don't have it. Needs `python3` (built into macOS).
 
 Options: `sh install.sh cursor` (only some agents). To remove it, see [Uninstall](#uninstall).
 Claude-only alternative: `claude plugin marketplace add dougofredo/whileagent` then `claude plugin install whileagent@whileagent`.
@@ -43,15 +48,15 @@ Codex asks you to trust new hooks once with `/hooks`.
 | Droid  | UserPromptSubmit   | PostToolUse                             | Notification        | Stop   | beta: simulated (from docs) |
 | Antigravity | PreInvocation | PostToolUse                         | PreToolUse(ask_question) | Stop (main conversation) | beta: simulated (from docs) |
 
-**Menu-bar icon (macOS):** `⏳` idle · `⏳ 0:42` working (`⏳ 2 · 0:42` with several agents) · `🔔` needs you ·
-`✓` just finished. Its menu lists each session and has Open WhileAgent, Next prompt…, Open in browser,
+**Menu-bar icon (macOS):** the kite, idle · kite `0:42` while an agent works, its eyes blinking (`2 · 0:42` with
+several agents) · kite `🔔` needs you · kite `✓` just finished. Its menu lists each session and has Open WhileAgent, Next prompt…, Open in browser,
 Don't pop up for 1 hour, Settings… and Quit.
 
 **Time reclaimed:** the home screen and the menu show today's total, e.g. *⏱ today: 17 min of agent time →
 12 cards · 2 puzzles · 3 runs*. Kept locally in `~/.whileagent/whileagent.db`.
 
-**Settings:** the ⚙ button (or Settings… in the menu) edits `~/.whileagent/config.json`:
-`{"delay": 15, "idle": 3, "focus": false, "menubar": true}`. `delay`: seconds of agent work before it appears;
+**Settings:** the Settings page (or Settings… in the menu) edits `~/.whileagent/config.json`:
+`{"delay": 15, "idle": 3, "focus": false, "menubar": true, "hidden": []}`. `hidden`: applets you switched off. `delay`: seconds of agent work before it appears;
 `idle`: it waits until you have stopped typing this long (0 = off); `focus`: take the keyboard when appearing.
 Changes apply immediately (the menu-bar toggle after a restart). **Esc** hides the window and returns you to
 the app you were in.

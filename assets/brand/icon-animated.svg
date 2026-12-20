@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512" role="img" aria-label="whileagent animated logo">
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#161F33" />
+      <stop offset="100%" stop-color="#0D1322" />
+    </linearGradient>
+    <style>
+      @keyframes dot-blink-disappear {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        45%, 55% { opacity: 0.08; transform: scale(0.55); }
+      }
+      @keyframes kite-float {
+        0%, 100% { transform: translateY(0px) rotate(0deg); }
+        50% { transform: translateY(-2.2px) rotate(1.4deg); }
+      }
+      .kite {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: kite-float 2.8s ease-in-out infinite;
+      }
+      .dot-left, .dot-right {
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+      .dot-left {
+        animation: dot-blink-disappear 1.6s ease-in-out infinite;
+      }
+      .dot-right {
+        animation: dot-blink-disappear 1.6s ease-in-out 0.2s infinite;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .kite, .dot-left, .dot-right { animation: none; }
+      }
+    </style>
+  </defs>
+
+  <!-- macOS-style rounded squircle background -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg-grad)" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1.5" />
+
+  <!-- Bowed Geometric Kite -->
+  <g class="kite">
+    <g transform="translate(4 4) rotate(-14 60 58)">
+      <!-- Upper panels (amber + coral) -->
+      <path d="M 60 12 L 16 50 Q 38 35 60 35 Z" fill="#F59E0B" />
+      <path d="M 60 12 L 104 50 Q 82 35 60 35 Z" fill="#FB7185" />
+      <!-- Lower panels (warm cream for crisp dot contrast) -->
+      <path d="M 16 50 Q 38 35 60 35 L 60 88 Z" fill="#FFFBEB" />
+      <path d="M 104 50 Q 82 35 60 35 L 60 88 Z" fill="#FEF3C7" />
+      <!-- Triangular tail fin (electric mint) -->
+      <path d="M 60 88 L 76 108 L 44 108 Z" fill="#34D399" />
+
+      <!-- Bold geometric frame -->
+      <path d="M 60 12 L 104 50 L 60 88 L 16 50 Z" fill="none" stroke="#0F172A" stroke-width="5" stroke-linejoin="round" />
+      <path d="M 16 50 Q 60 20 104 50" fill="none" stroke="#0F172A" stroke-width="4.5" stroke-linecap="round" />
+      <line x1="60" y1="12" x2="60" y2="88" stroke="#0F172A" stroke-width="4.5" stroke-linecap="round" />
+      <path d="M 60 88 L 76 108 L 44 108 Z" fill="none" stroke="#0F172A" stroke-width="4.5" stroke-linejoin="round" />
+
+      <!-- Animated 2 dots (blink / disappear) -->
+      <circle class="dot-left" cx="43" cy="56" r="6.8" fill="#0F172A" />
+      <circle class="dot-right" cx="77" cy="56" r="6.8" fill="#0F172A" />
+    </g>
+  </g>
+</svg>
