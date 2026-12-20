@@ -119,6 +119,20 @@ STALE_AFTER = 30 * 60      # a working session silent this long is treated as go
 FORGET_DONE_AFTER = 60 * 60  # finished sessions drop off the list after this
 
 
+def needs_you(payload: dict, state: str | None) -> bool:
+    """Is this notification really asking for you? Claude Code sends its Notification hook both for
+    questions that block it (approve a command, answer a question) and for reminders that don't:
+    "Claude is waiting for your input" a minute after it finished, or "signed in". Those are not "needs you"."""
+    kind = str(payload.get("notification_type") or "")
+    if kind in ("permission_prompt", "elicitation_dialog"):
+        return True
+    if kind in ("idle_prompt", "auth_success"):
+        return False
+    if "waiting for your input" in str(payload.get("message") or "").lower():
+        return False                       # older Claude Code versions: no type, same reminder text
+    return state != "idle"                 # anything else: only while it's mid-task, not after it finished
+
+
 class State:
     """Tracks every agent session (Claude, Cursor, Codex…) and broadcasts changes to the page."""
 
@@ -186,6 +200,8 @@ class State:
             if event not in ("start", "working", "input"):
                 return
             sid = str(root)
+        if event == "input" and not needs_you(payload, self.sessions.get(sid, {}).get("state")):
+            return
         t = time.time()
         with self.lock:
             was = self.working
