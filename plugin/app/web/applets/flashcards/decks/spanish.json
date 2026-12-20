@@ -1,0 +1,168 @@
+{
+ "name": "Spanish basics",
+ "icon": "🇪🇸",
+ "front": "Spanish",
+ "back": "English",
+ "cards": [
+  {
+   "q": "hola",
+   "a": "hello"
+  },
+  {
+   "q": "gracias",
+   "a": "thank you"
+  },
+  {
+   "q": "por favor",
+   "a": "please"
+  },
+  {
+   "q": "¿cómo estás?",
+   "a": "how are you?"
+  },
+  {
+   "q": "estoy bien",
+   "a": "I'm fine"
+  },
+  {
+   "q": "buenos días",
+   "a": "good morning"
+  },
+  {
+   "q": "buenas noches",
+   "a": "good night"
+  },
+  {
+   "q": "hasta luego",
+   "a": "see you later"
+  },
+  {
+   "q": "¿dónde está el baño?",
+   "a": "where is the bathroom?"
+  },
+  {
+   "q": "no entiendo",
+   "a": "I don't understand"
+  },
+  {
+   "q": "¿cuánto cuesta?",
+   "a": "how much does it cost?"
+  },
+  {
+   "q": "la cuenta, por favor",
+   "a": "the check, please"
+  },
+  {
+   "q": "tengo hambre",
+   "a": "I'm hungry"
+  },
+  {
+   "q": "tengo sed",
+   "a": "I'm thirsty"
+  },
+  {
+   "q": "me llamo…",
+   "a": "my name is…"
+  },
+  {
+   "q": "¿qué hora es?",
+   "a": "what time is it?"
+  },
+  {
+   "q": "hoy",
+   "a": "today"
+  },
+  {
+   "q": "mañana",
+   "a": "tomorrow"
+  },
+  {
+   "q": "ayer",
+   "a": "yesterday"
+  },
+  {
+   "q": "ahora",
+   "a": "now"
+  },
+  {
+   "q": "siempre",
+   "a": "always"
+  },
+  {
+   "q": "nunca",
+   "a": "never"
+  },
+  {
+   "q": "también",
+   "a": "also / too"
+  },
+  {
+   "q": "pero",
+   "a": "but"
+  },
+  {
+   "q": "porque",
+   "a": "because"
+  },
+  {
+   "q": "el agua",
+   "a": "the water"
+  },
+  {
+   "q": "la comida",
+   "a": "the food"
+  },
+  {
+   "q": "la casa",
+   "a": "the house"
+  },
+  {
+   "q": "el trabajo",
+   "a": "work / the job"
+  },
+  {
+   "q": "el perro",
+   "a": "the dog"
+  },
+  {
+   "q": "el gato",
+   "a": "the cat"
+  },
+  {
+   "q": "grande",
+   "a": "big"
+  },
+  {
+   "q": "pequeño",
+   "a": "small"
+  },
+  {
+   "q": "rápido",
+   "a": "fast"
+  },
+  {
+   "q": "despacio",
+   "a": "slowly"
+  },
+  {
+   "q": "me gusta",
+   "a": "I like it"
+  },
+  {
+   "q": "no me gusta",
+   "a": "I don't like it"
+  },
+  {
+   "q": "¿puedes ayudarme?",
+   "a": "can you help me?"
+  },
+  {
+   "q": "lo siento",
+   "a": "I'm sorry"
+  },
+  {
+   "q": "de nada",
+   "a": "you're welcome"
+  }
+ ]
+}

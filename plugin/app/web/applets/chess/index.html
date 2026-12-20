@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Checkmate quiz</title>
+<style>
+  :root { --bg:#14141f; --panel:#1d1e2e; --line:#2c2e47; --line2:#3a3d5e; --text:#ecebff; --dim:#8f8db0; --faint:#5d5b7c;
+          --sand:#ffb43c; --ok:#7dffa0; --bad:#ff7a7a; --light:#e9dfc3; --dark:#b39a6e;
+          --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, system-ui, sans-serif; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text); font:13px/1.4 var(--ui);
+               user-select:none; -webkit-user-select:none; }
+  body { display:flex; gap:16px; padding:10px 14px; align-items:center; justify-content:center; }
+
+  #wrap { position:relative; flex:none; width:min(calc(100vh - 20px), 62vw); }
+  #board { width:100%; aspect-ratio:1; display:grid; grid-template:repeat(8, 1fr) / repeat(8, 1fr);
+           border-radius:6px; overflow:hidden; box-shadow:0 0 0 1px #00000060, 0 8px 24px #0006; }
+  .sq { position:relative; display:grid; place-items:center; cursor:pointer; }
+  .sq.l { background:var(--light); } .sq.d { background:var(--dark); }
+  .sq.last::before { content:''; position:absolute; inset:0; background:#ffb43c55; }
+  .sq.sel::before { content:''; position:absolute; inset:0; background:#ffd54a99; }
+  .sq.hint::before { content:''; position:absolute; inset:0; box-shadow:inset 0 0 0 3px var(--ok); }
+  .sq.check::before { content:''; position:absolute; inset:0; background:radial-gradient(circle, #ff3b3bcc 0, #ff3b3b55 45%, transparent 72%); }
+  .sq.cur::after { content:''; position:absolute; inset:2px; border:2px dashed #14141fcc; border-radius:3px; }
+  .sq.to .dot { position:absolute; width:30%; height:30%; border-radius:50%; background:#14141f40; }
+  .sq.to.cap .dot { width:88%; height:88%; background:transparent; box-shadow:inset 0 0 0 4px #14141f40; }
+  .sq svg { position:relative; width:84%; height:84%; z-index:1; transition:transform .12s ease; }
+  .sq.sel svg { transform:translateY(-2px); }
+  .sq.wrong::before { content:''; position:absolute; inset:0; background:#ff5a5a80; }
+  .coord { position:absolute; font:600 9px var(--ui); pointer-events:none; z-index:2; }
+  .coord.f { right:3px; bottom:1px; } .coord.r { left:3px; top:2px; }
+  .sq.l .coord { color:var(--dark); } .sq.d .coord { color:var(--light); }
+  #board.shake { animation:shake .3s; }
+  @keyframes shake { 25% { transform:translateX(-4px) } 75% { transform:translateX(4px) } }
+  @media (prefers-reduced-motion: reduce) { #board.shake { animation:none; } .sq svg { transition:none; } }
+
+  #side { flex:1; min-width:150px; max-width:220px; display:flex; flex-direction:column; gap:10px; }
+  h1 { margin:0; font-size:15px; font-weight:650; }
+  .seg { display:flex; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:2px; }
+  .seg button { flex:1; border:0; background:transparent; color:var(--dim); font:600 11.5px var(--ui); padding:5px 0; border-radius:6px; cursor:pointer; }
+  .seg button.on { background:#2b2c45; color:var(--text); }
+  #turn { display:flex; align-items:center; gap:8px; font-weight:600; }
+  #turn i { width:12px; height:12px; border-radius:50%; border:1px solid var(--line2); }
+  #msg { min-height:38px; color:var(--dim); font-size:12.5px; }
+  #msg.ok { color:var(--ok); } #msg.bad { color:var(--bad); }
+  #msg b { color:var(--text); }
+  .row { display:flex; gap:6px; }
+  .btn { flex:1; font:600 12px var(--ui); padding:6px 0; border-radius:999px; border:1px solid var(--line2); background:#24253a; color:var(--text); cursor:pointer; }
+  .btn:hover { border-color:var(--sand); }
+  .btn.primary { background:var(--sand); border-color:var(--sand); color:#1a1408; }
+  #stats { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-top:auto; }
+  #stats div { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 4px; text-align:center; }
+  #stats b { display:block; font:700 15px ui-monospace, "SF Mono", Menlo, monospace; color:var(--sand); }
+  #stats span { font-size:10px; color:var(--faint); text-transform:uppercase; letter-spacing:.06em; }
+  #keys { font-size:10.5px; color:var(--faint); }
+</style>
+</head>
+<body>
+  <div id="wrap"><div id="board"></div></div>
+  <div id="side">
+    <h1>Checkmate quiz</h1>
+    <div class="seg"><button id="lv1">Mate in 1</button><button id="lv2">Mate in 2</button></div>
+    <div id="turn"><i></i><span></span></div>
+    <div id="msg"></div>
+    <div class="row"><button class="btn" id="hint" title="H">Hint</button><button class="btn" id="next" title="N">Skip</button></div>
+    <div id="stats"><div><b id="sSolved">0</b><span>solved</span></div><div><b id="sStreak">0</b><span>streak</span></div><div><b id="sBest">0</b><span>best</span></div></div>
+    <div id="keys">Click a piece, then a square · arrows + Enter · H hint · N next</div>
+  </div>
+<script src="/shell/sdk.js"></script>
+<script src="chess.js"></script>
+<script src="puzzles.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------- pixel pieces (12×12)
+const SPRITES = {
+  p: ['............', '............', '.....##.....', '....####....', '....####....', '.....##.....', '....####....', '.....##.....', '....####....', '...######...', '..########..', '............'],
+  r: ['............', '..##.##.##..', '..##.##.##..', '..########..', '...######...', '...######...', '...######...', '...######...', '...######...', '..########..', '.##########.', '............'],
+  n: ['............', '.....#.#....', '....#####...', '...###.###..', '..########..', '..###.####..', '......####..', '.....#####..', '....######..', '...#######..', '..#########.', '............'],
+  b: ['............', '.....##.....', '....####....', '...##.###...', '...######...', '....####....', '.....##.....', '....####....', '...######...', '..########..', '.##########.', '............'],
+  q: ['.....##.....', '.#...##...#.', '.#..####..#.', '.##.####.##.', '..########..', '...######...', '....####....', '....####....', '...######...', '..########..', '.##########.', '............'],
+  k: ['............', '.....##.....', '....####....', '.....##.....', '..##.##.##..', '.##########.', '.##########.', '..########..', '...######...', '...######...', '..########..', '............'],
+};
+const COLORS = { w: ['#fbf6e9', '#d6ccb4', '#1b1724'], b: ['#3b3347', '#28222f', '#0d0b12'] };   // fill, shade, outline
+const SVG = {};
+for (const [kind, rows] of Object.entries(SPRITES)) {
+  for (const c of ['w', 'b']) {
+    const on = (x, y) => y >= 0 && y < 12 && x >= 0 && x < 12 && rows[y][x] === '#';
+    let fill = '', shade = '', edge = '';
+    for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) {
+      const px = `M${x} ${y}h1v1h-1z`;
+      if (on(x, y)) { if (!on(x + 1, y) || !on(x, y + 1)) shade += px; else fill += px; }
+      else if ([[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([dx, dy]) => on(x + dx, y + dy))) edge += px;
+    }
+    const [f, s, o] = COLORS[c];
+    SVG[c + kind] = `<svg viewBox="-0.5 -0.5 13 13" shape-rendering="crispEdges"><path fill="${o}" d="${edge}"/><path fill="${f}" d="${fill}"/><path fill="${s}" d="${shade}"/></svg>`;
+  }
+}
+
+// ---------------------------------------------------------------- state
+let stats = { solved: 0, streak: 0, best: 0, done1: [], done2: [] };
+let level = 1, order = { 1: [], 2: [] }, at = { 1: 0, 2: 0 };
+let P = null;          // { idx, n, theme, start, pos, step, tries, hinted, done, last:[from,to], keys }
+let sel = -1, cursor = 36, busy = false, hintLevel = 0, wrongSq = -1;
+const ofLevel = (n) => PUZZLES.map((p, i) => (p.n === n ? i : -1)).filter((i) => i >= 0);
+
+function shuffled(a) {
+  const b = a.slice();
+  for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; }
+  // keep the hand-made classic patterns (they have a theme) up front, they teach the ideas
+  return [...b.filter((i) => PUZZLES[i].theme), ...b.filter((i) => !PUZZLES[i].theme)];
+}
+
+function save() {
+  WhileAgent.store.set('stats', stats);
+  WhileAgent.store.set('game', {
+    level, order, at,
+    cur: P && { idx: P.idx, fen: Chess.toFEN(P.pos), step: P.step, tries: P.tries, hinted: P.hinted, done: P.done, last: P.last },
+  });
+}
+
+function load(idx, saved) {
+  const z = PUZZLES[idx];
+  const start = Chess.fromFEN(z.fen);
+  P = { idx, n: z.n, theme: z.theme, start, pos: saved ? Chess.fromFEN(saved.fen) : start, solver: start.turn,
+        step: saved ? saved.step : 0, tries: saved ? saved.tries : 0, hinted: saved ? saved.hinted : false,
+        done: saved ? saved.done : false, last: saved ? saved.last : null };
+  P.keys = null;                                   // computed when first needed (mate-in-2 search)
+  sel = -1; hintLevel = 0; wrongSq = -1; busy = false;
+  cursor = P.solver === 'w' ? 52 : 11;
+  render();
+  if (P.done) say('ok', `Checkmate!${P.theme ? ' <b>' + P.theme + '</b>.' : ''} Next one: N or Enter.`);
+  else if (P.step === 1) say('', 'Black has answered. <b>Now mate.</b>'.replace('Black', side(Chess.other(P.solver))));
+  else say('', P.n === 1 ? 'Find the move that mates.' : 'Find the first move. Every reply must allow mate.');
+}
+
+function nextPuzzle() {
+  if (P && !P.done) { stats.streak = 0; }
+  const list = order[level];
+  at[level] = (at[level] + 1) % list.length;
+  if (at[level] === 0) order[level] = shuffled(ofLevel(level));      // went round once: new order
+  load(order[level][at[level]]);
+  save();
+}
+
+function setLevel(n) {
+  level = n;
+  if (!order[n].length) order[n] = shuffled(ofLevel(n));
+  load(order[n][at[n]]);
+  save();
+}
+
+const side = (c) => (c === 'w' ? 'White' : 'Black');
+
+// ---------------------------------------------------------------- render
+const flipped = () => P.solver === 'b';
+const sqAt = (slot) => (flipped() ? 63 - slot : slot);
+
+function render() {
+  const board = $('board');
+  const targets = sel >= 0 ? Chess.legal(P.pos).filter((m) => m.from === sel) : [];
+  const checkSq = Chess.inCheck(P.pos) ? P.pos.b.indexOf(P.pos.turn === 'w' ? 'K' : 'k') : -1;
+  const hintSq = hintLevel ? hintSquares() : [];
+  const frag = document.createDocumentFragment();
+  for (let slot = 0; slot < 64; slot++) {
+    const i = sqAt(slot), r = i >> 3, f = i & 7, p = P.pos.b[i];
+    const d = document.createElement('div');
+    const t = targets.find((m) => m.to === i);
+    d.className = `sq ${(r + f) % 2 ? 'd' : 'l'}` + (P.last && P.last.includes(i) ? ' last' : '') + (i === sel ? ' sel' : '')
+      + (t ? ' to' + (t.capture ? ' cap' : '') : '') + (i === checkSq ? ' check' : '') + (hintSq.includes(i) ? ' hint' : '')
+      + (i === cursor && kbd ? ' cur' : '') + (i === wrongSq ? ' wrong' : '');
+    d.dataset.sq = i;
+    if (p) d.innerHTML = SVG[(p === p.toUpperCase() ? 'w' : 'b') + p.toLowerCase()];
+    if (t) d.insertAdjacentHTML('beforeend', '<span class="dot"></span>');
+    if (slot >= 56) d.insertAdjacentHTML('beforeend', `<span class="coord f">${'abcdefgh'[f]}</span>`);
+    if (slot % 8 === 0) d.insertAdjacentHTML('beforeend', `<span class="coord r">${8 - r}</span>`);
+    frag.appendChild(d);
+  }
+  board.replaceChildren(frag);
+  $('turn').querySelector('i').style.background = P.solver === 'w' ? '#fbf6e9' : '#3b3347';
+  $('turn').querySelector('span').textContent = `${side(P.solver)} to move · mate in ${P.n - P.step}`;
+  $('lv1').classList.toggle('on', level === 1); $('lv2').classList.toggle('on', level === 2);
+  $('next').textContent = P.done ? 'Next ▸' : 'Skip';
+  $('next').classList.toggle('primary', P.done);
+  $('sSolved').textContent = stats.solved; $('sStreak').textContent = stats.streak; $('sBest').textContent = stats.best;
+}
+
+function say(kind, html) { const m = $('msg'); m.className = kind; m.innerHTML = html; }
+
+// ---------------------------------------------------------------- solving
+function solutions() {          // moves that win from the position on the board
+  if (P.n === 2 && P.step === 0) return P.keys || (P.keys = Chess.matesIn2(P.pos));
+  return Chess.matesIn1(P.pos);
+}
+function hintSquares() {
+  const s = solutions()[0];
+  if (!s) return [];
+  return hintLevel === 1 ? [s.from] : [s.from, s.to];
+}
+
+function tryMove(from, to) {
+  if (busy || P.done) return;
+  const options = Chess.legal(P.pos).filter((m) => m.from === from && m.to === to);
+  if (!options.length) return;
+  const m = options.find((o) => !o.promo || o.promo.toLowerCase() === 'q');   // promotions become queens
+  const good = solutions().some((s) => s.from === m.from && s.to === m.to && (s.promo || '') === (m.promo || ''));
+  const before = P.pos;
+  P.pos = Chess.make(P.pos, m);
+  P.last = [m.from, m.to];
+  sel = -1; hintLevel = 0;
+  if (!good) {
+    P.tries++;
+    stats.streak = 0;
+    busy = true; wrongSq = m.to;
+    render();
+    $('board').classList.remove('shake'); void $('board').offsetWidth; $('board').classList.add('shake');
+    const mated = Chess.isMate(P.pos);
+    say('bad', mated ? 'That mates too, but not in the way asked. Try again.'
+      : P.n === 2 && P.step === 0 ? `${side(Chess.other(P.solver))} escapes after that. Try again.` : 'Not mate. Try again.');
+    setTimeout(() => { P.pos = before; P.last = null; wrongSq = -1; busy = false; render(); save(); }, 750);
+    save();
+    return;
+  }
+  if (Chess.isMate(P.pos)) return win();
+  // mate in 2, first move found: the defender answers with its most stubborn reply
+  P.step = 1;
+  busy = true;
+  render();
+  say('', 'Good. Waiting for the reply…');
+  setTimeout(() => {
+    const replies = Chess.legal(P.pos);
+    let bestN = Infinity, best = [];
+    for (const r of replies) {
+      const n = Chess.matesIn1(Chess.make(P.pos, r)).length;
+      if (n < bestN) { bestN = n; best = [r]; } else if (n === bestN) best.push(r);
+    }
+    const r = best[Math.floor(Math.random() * best.length)];
+    P.pos = Chess.make(P.pos, r);
+    P.last = [r.from, r.to];
+    busy = false;
+    render();
+    say('', `${side(Chess.other(P.solver))} played <b>${Chess.name(r.from)}–${Chess.name(r.to)}</b>. Now mate.`);
+    save();
+  }, 450);
+  save();
+}
+
+function win() {
+  P.done = true;
+  stats.solved++;
+  const done = level === 1 ? stats.done1 : stats.done2;
+  if (!done.includes(P.idx)) done.push(P.idx);
+  if (P.tries === 0 && !P.hinted) { stats.streak++; stats.best = Math.max(stats.best, stats.streak); }
+  WhileAgent.reportProgress('chess puzzles', 1);
+  render();
+  say('ok', `Checkmate!${P.theme ? ' <b>' + P.theme + '</b>.' : ''}${P.tries ? '' : ' First try.'} Next one: N or Enter.`);
+  save();
+}
+
+// ---------------------------------------------------------------- input
+let kbd = false;
+function clickSquare(i) {
+  if (busy || P.done) return;
+  const p = P.pos.b[i];
+  if (p && Chess.colorOf(p) === P.pos.turn) { sel = sel === i ? -1 : i; render(); return; }
+  if (sel >= 0) tryMove(sel, i);
+}
+let dragFrom = -1;
+$('board').addEventListener('pointerdown', (e) => {
+  const d = e.target.closest('.sq'); if (!d) return;
+  kbd = false;
+  const i = +d.dataset.sq;
+  dragFrom = P.pos.b[i] && Chess.colorOf(P.pos.b[i]) === P.pos.turn ? i : -1;
+  clickSquare(i);
+});
+$('board').addEventListener('pointerup', (e) => {
+  const d = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq');
+  if (d && dragFrom >= 0 && +d.dataset.sq !== dragFrom && sel === dragFrom) tryMove(dragFrom, +d.dataset.sq);
+  dragFrom = -1;
+});
+$('lv1').onclick = () => setLevel(1);
+$('lv2').onclick = () => setLevel(2);
+$('next').onclick = nextPuzzle;
+$('hint').onclick = () => {
+  if (P.done || busy) return;
+  hintLevel = Math.min(2, hintLevel + 1); P.hinted = true;
+  say('', hintLevel === 1 ? 'Move the highlighted piece.' : 'Move it to the highlighted square.');
+  render(); save();
+};
+addEventListener('keydown', (e) => {
+  const k = e.key;
+  if (k === 'n' || k === 'N' || (k === 'Enter' && P.done)) { nextPuzzle(); return; }
+  if (k === 'h' || k === 'H') { $('hint').click(); return; }
+  const dirs = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+  if (dirs[k]) {
+    e.preventDefault(); kbd = true;
+    let [dr, df] = dirs[k]; if (flipped()) { dr = -dr; df = -df; }
+    const r = Math.min(7, Math.max(0, (cursor >> 3) + dr)), f = Math.min(7, Math.max(0, (cursor & 7) + df));
+    cursor = r * 8 + f; render(); return;
+  }
+  if (k === 'Enter' || k === ' ') { e.preventDefault(); kbd = true; clickSquare(cursor); }
+});
+
+// ---------------------------------------------------------------- start
+WhileAgent.ready(() => {
+  stats = { ...stats, ...WhileAgent.store.get('stats', {}) };
+  const g = WhileAgent.store.get('game', null);
+  const valid = (list, n) => Array.isArray(list) && list.length === ofLevel(n).length && list.every((i) => PUZZLES[i] && PUZZLES[i].n === n);
+  if (g && valid(g.order?.[1], 1) && valid(g.order?.[2], 2)) {
+    order = g.order; at = g.at || at; level = g.level === 2 ? 2 : 1;
+    const cur = g.cur;
+    if (cur && PUZZLES[cur.idx] && PUZZLES[cur.idx].n === level) { load(cur.idx, cur); return; }
+  } else {
+    order = { 1: shuffled(ofLevel(1)), 2: shuffled(ofLevel(2)) }; at = { 1: 0, 2: 0 };    // puzzles changed: start over
+  }
+  load(order[level][at[level]]);
+  save();
+});
+</script>
+</body>
+</html>

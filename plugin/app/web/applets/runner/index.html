@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Runner</title>
+<style>
+  html, body { margin:0; height:100%; background:#14141f; color:#e9e6ff; overflow:hidden;
+    font:13px/1.4 ui-monospace, "SF Mono", Menlo, monospace; }
+  body { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; }
+  #hud { display:flex; gap:16px; } #score { color:#ffd54a; } #best { color:#8d8bb3; }
+  canvas { image-rendering:pixelated; image-rendering:crisp-edges; display:block; cursor:pointer; border:2px solid #34365a; }
+  #help { color:#8d8bb3; font-size:12px; }
+</style>
+</head>
+<body>
+  <div id="hud"><span id="score">0</span><span id="best">best 0</span></div>
+  <canvas id="game" width="320" height="140"></canvas>
+  <div id="help">space / ↑ / click to jump · hold for higher · stay low for birds</div>
+<script src="/shell/sdk.js"></script>
+<script src="runner.js"></script>
+</body>
+</html>

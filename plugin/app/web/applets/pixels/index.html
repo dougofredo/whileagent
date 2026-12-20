@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pixel puzzle</title>
+<style>
+  :root { --bg:#14141f; --panel:#1f2033; --line:#34365a; --text:#e9e6ff; --dim:#8d8bb3; --ok:#7dff8a; --accent:#ff9f4a; --fill:#ffd54a; --cell:28px; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:12px/1.3 ui-monospace, "SF Mono", Menlo, monospace;
+               user-select:none; -webkit-user-select:none; overflow:hidden; }
+  body { display:flex; flex-direction:column; align-items:center; gap:6px; padding:6px; }
+  #bar { display:flex; gap:6px; align-items:center; width:100%; max-width:520px; }
+  #bar b { color:var(--accent); } #bar .sp { flex:1; } #score { color:var(--dim); }
+  button { font:inherit; color:var(--text); background:#2a2c48; border:2px solid var(--line); padding:2px 8px; cursor:pointer; }
+  button:hover, button.on { border-color:var(--accent); }
+  #board { display:grid; gap:0; margin-top:2px; }
+  .clue { display:flex; align-items:center; justify-content:flex-end; gap:5px; padding-right:6px; color:var(--text); font-size:12px; white-space:nowrap; }
+  .clue.col { flex-direction:column; justify-content:flex-end; gap:1px; padding:0 0 4px; line-height:1.15; }
+  .clue.done { color:var(--dim); opacity:.55; }
+  .cell { width:var(--cell); height:var(--cell); background:var(--panel); border:1px solid var(--line); cursor:pointer; position:relative; }
+  .cell.f { background:var(--fill); border-color:#c9a52c; }
+  .cell.x::after { content:'✕'; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim); font-size:calc(var(--cell) * .5); }
+  .cell.cur { outline:2px solid var(--accent); outline-offset:-2px; }
+  .cell.r5 { border-right:2px solid #55588a; } .cell.b5 { border-bottom:2px solid #55588a; }
+  #board.solved .cell { border-color:transparent; } #board.solved .cell.f { background:var(--ok); }
+  #msg { min-height:1.3em; color:var(--dim); text-align:center; }
+  #msg.win { color:var(--ok); font-size:14px; }
+</style>
+</head>
+<body>
+  <div id="bar">
+    <b>🧩 pixel puzzle</b>
+    <button id="s5" title="quick: 5×5">5×5</button><button id="s8" title="bigger: 8×8">8×8</button>
+    <button id="mode" title="what a click does (X key)">■ fill</button>
+    <span class="sp"></span><span id="score"></span>
+    <button id="new" title="a new puzzle">new</button>
+  </div>
+  <div id="board"></div>
+  <div id="msg"></div>
+<script src="/shell/sdk.js"></script>
+<script src="puzzles.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const P = window.Puzzles;
+// cells: 0 empty, 1 filled, 2 marked ✕ (a note to yourself; counts as empty)
+let size = 5, pic = null, clues = null, cells = [], solved = false, mark = false, cur = [0, 0];
+let stats = { solved: 0, seen: [] };
+
+function pickPuzzle(n) {
+  // library pictures first (in a shuffled order), then endless random ones
+  const fresh = P.pictures.filter((p) => p.grid.length === n && !stats.seen.includes(p.name));
+  if (fresh.length) { const p = fresh[Math.floor(Math.random() * fresh.length)]; stats.seen.push(p.name); return p; }
+  return P.random(n);
+}
+function start(n, puzzle) {
+  size = n; pic = puzzle || pickPuzzle(n); clues = P.cluesOf(pic.grid);
+  cells = Array.from({ length: size }, () => new Array(size).fill(0));
+  solved = false; cur = [0, 0];
+  build(); save();
+}
+
+// ---------------------------------------------------------------- drawing
+function build() {
+  const board = $('board');
+  const maxRow = Math.max(...clues.rows.map((c) => Math.max(1, c.length)));
+  const maxCol = Math.max(...clues.cols.map((c) => Math.max(1, c.length)));
+  // fit the window: clue gutters plus the grid
+  const cell = Math.floor(Math.min((innerWidth - 24 - maxRow * 16) / size, (innerHeight - 70 - maxCol * 14) / size, 40));
+  document.documentElement.style.setProperty('--cell', `${Math.max(16, cell)}px`);
+  board.style.gridTemplateColumns = `auto repeat(${size}, var(--cell))`;
+  board.classList.toggle('solved', solved);
+  const kids = [document.createElement('div')];
+  clues.cols.forEach((c, x) => kids.push(clueEl(c, 'col', `c${x}`)));
+  for (let y = 0; y < size; y++) {
+    kids.push(clueEl(clues.rows[y], 'row', `r${y}`));
+    for (let x = 0; x < size; x++) {
+      const d = document.createElement('div');
+      d.className = 'cell'; d.dataset.x = x; d.dataset.y = y;
+      if (size > 5 && x === 3) d.classList.add('r5');
+      if (size > 5 && y === 3) d.classList.add('b5');
+      kids.push(d);
+    }
+  }
+  board.replaceChildren(...kids);
+  paint();
+}
+function clueEl(c, kind, id) {
+  const d = document.createElement('div');
+  d.className = `clue ${kind}`; d.id = id;
+  (c.length ? c : [0]).forEach((n) => { const s = document.createElement('span'); s.textContent = n; d.appendChild(s); });
+  return d;
+}
+function paint() {
+  for (const d of document.querySelectorAll('.cell')) {
+    const v = cells[d.dataset.y][d.dataset.x];
+    d.classList.toggle('f', v === 1);
+    d.classList.toggle('x', v === 2 && !solved);
+    d.classList.toggle('cur', !solved && +d.dataset.x === cur[0] && +d.dataset.y === cur[1]);
+  }
+  const filled = (row) => row.map((v) => (v === 1 ? 1 : 0));
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  clues.rows.forEach((c, y) => $(`r${y}`).classList.toggle('done', same(P.clueOf(filled(cells[y])), c)));
+  clues.cols.forEach((c, x) => $(`c${x}`).classList.toggle('done', same(P.clueOf(filled(cells.map((r) => r[x]))), c)));
+  $('score').textContent = `${stats.solved} solved`;
+  $('s5').classList.toggle('on', size === 5); $('s8').classList.toggle('on', size === 8);
+  $('mode').textContent = mark ? '✕ mark' : '■ fill';
+  if (!solved) $('msg').textContent = 'click to fill · right-click or X to mark ✕ · drag to paint';
+}
+
+// ---------------------------------------------------------------- playing
+function check() {
+  const filled = cells.map((r) => r.map((v) => (v === 1 ? 1 : 0)));
+  const c = P.cluesOf(filled);
+  const ok = JSON.stringify(c.rows) === JSON.stringify(clues.rows) && JSON.stringify(c.cols) === JSON.stringify(clues.cols);
+  if (!ok) return;
+  solved = true; stats.solved++;
+  WhileAgent.reportProgress('puzzles', 1);
+  $('board').classList.add('solved');
+  $('msg').className = 'win';
+  $('msg').textContent = pic.name ? `${pic.icon} ${pic.name}! · space for the next one` : '✓ solved! · space for the next one';
+  paint(); save();
+}
+function set(x, y, v) {
+  if (solved || cells[y][x] === v) return;
+  cells[y][x] = v; paint(); check(); save();
+}
+let drag = null;   // the value being painted while the mouse is down
+$('board').addEventListener('pointerdown', (e) => {
+  const d = e.target.closest('.cell'); if (!d || solved) return;
+  e.preventDefault();
+  const x = +d.dataset.x, y = +d.dataset.y, asMark = mark || e.button === 2 || e.shiftKey;
+  const want = asMark ? 2 : 1;
+  drag = cells[y][x] === want ? 0 : want;     // clicking a filled square clears it
+  cur = [x, y]; set(x, y, drag);
+});
+$('board').addEventListener('pointerover', (e) => {
+  const d = e.target.closest('.cell'); if (!d || drag === null) return;
+  set(+d.dataset.x, +d.dataset.y, drag);
+});
+addEventListener('pointerup', () => (drag = null));
+$('board').addEventListener('contextmenu', (e) => e.preventDefault());
+
+addEventListener('keydown', (e) => {
+  if (solved && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); start(size); return; }
+  const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (mv) { e.preventDefault(); cur = [(cur[0] + mv[0] + size) % size, (cur[1] + mv[1] + size) % size]; paint(); return; }
+  if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); const v = cells[cur[1]][cur[0]]; set(cur[0], cur[1], v === 1 ? 0 : 1); }
+  if (e.key === 'x' || e.key === 'X') { const v = cells[cur[1]][cur[0]]; set(cur[0], cur[1], v === 2 ? 0 : 2); }
+  if (e.key === 'm' || e.key === 'M') { mark = !mark; paint(); }
+});
+$('mode').onclick = () => { mark = !mark; paint(); };
+$('new').onclick = () => start(size);
+$('s5').onclick = () => start(5);
+$('s8').onclick = () => start(8);
+addEventListener('resize', () => clues && build());
+
+// ---------------------------------------------------------------- saving (resume exactly where you left off)
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    WhileAgent.store.set('game', { size, name: pic.name, icon: pic.icon, grid: pic.grid, cells, solved });
+    WhileAgent.store.set('stats', stats);
+  }, 200);
+}
+WhileAgent.ready(() => {
+  stats = { solved: 0, seen: [], ...WhileAgent.store.get('stats', {}) };
+  const g = WhileAgent.store.get('game', null);
+  if (g && Array.isArray(g.grid) && g.grid.length === g.size && !g.solved) {
+    size = g.size; pic = { name: g.name, icon: g.icon, grid: g.grid }; clues = P.cluesOf(pic.grid);
+    cells = g.cells; solved = false; build();
+  } else start(g && g.size === 8 ? 8 : 5);
+});
+</script>
+</body>
+</html>

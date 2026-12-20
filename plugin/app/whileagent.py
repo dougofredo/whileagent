@@ -1,0 +1,693 @@
+"""WhileAgent: a popup with a quick game or flashcards while Claude Code works.
+
+Claude Code hooks (see ../hooks/hooks.json) POST to this local server:
+  /hook/start    UserPromptSubmit   a session started working
+  /hook/working  PostToolUse        still working (also: resumed after a permission prompt)
+  /hook/input    Notification       needs your input or permission
+  /hook/stop     Stop               finished its turn
+  /hook/end      SessionEnd         session closed
+
+The window appears once a session has been working for `delay` seconds (so quick
+answers don't flash a popup) and hides when no session is working. Applets inside
+(web/applets/*) get "play" / "pause" messages from the shell page (web/shell/).
+
+Settings live in ~/.whileagent/config.json, e.g. {"delay": 15, "focus": false, "idle": 3}:
+  delay  seconds of work before the window appears (default 15)
+  focus  true = take keyboard focus when appearing; false (default) = appear on top
+         without interrupting your typing; click the window to play
+
+  uv run whileagent               # normally started by the plugin's hooks
+  uv run whileagent --show        # start with the window visible
+  uv run whileagent --no-window   # server only, open http://127.0.0.1:8777 in a browser
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import re
+import os
+import queue
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+PORT = int(os.environ.get("WHILEAGENT_PORT", 8777))
+WEB = (Path(__file__).parent / "web").resolve()
+HOME = Path.home() / ".whileagent"
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+         ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png",
+         ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".wav": "audio/wav"}
+HIDE_DELAY = 1.6  # seconds the "done" card stays up before the window hides
+DEFAULTS = {"delay": 15, "focus": False, "idle": 3, "menubar": True}   # idle: seconds without typing before the popup may appear (0 = off)
+CONTROL_HEADER = "X-WhileAgent"   # required on every POST: pages from other origins can't send it without our consent
+
+
+def copy_to_clipboard(text: str) -> bool:
+    """Copy text with the OS clipboard tool (pbcopy on macOS, wl-copy/xclip on Linux)."""
+    for cmd in (["pbcopy"], ["wl-copy"], ["xclip", "-selection", "clipboard"]):
+        try:
+            subprocess.run(cmd, input=text, text=True, timeout=2, check=True)
+            return True
+        except Exception:
+            continue
+    return False
+
+
+def input_idle_seconds() -> float:
+    """Seconds since the last keyboard/mouse input (macOS, no permission needed). Large if unknown."""
+    try:
+        out = subprocess.run(["ioreg", "-c", "IOHIDSystem", "-d", "4"], capture_output=True, text=True, timeout=1).stdout
+        m = re.search(r'"HIDIdleTime" = (\d+)', out)
+        return int(m.group(1)) / 1e9 if m else 1e9
+    except Exception:
+        return 1e9
+
+
+def load_config() -> dict:
+    try:
+        return {**DEFAULTS, **json.loads((HOME / "config.json").read_text())}
+    except (OSError, json.JSONDecodeError):
+        return dict(DEFAULTS)
+
+
+def save_config(changes: dict) -> dict:
+    """Merge validated settings into ~/.whileagent/config.json (keeps unknown keys)."""
+    path = HOME / "config.json"
+    try:
+        current = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        current = {}
+    current.update(changes)
+    HOME.mkdir(exist_ok=True)
+    path.write_text(json.dumps(current, indent=2) + "\n")
+    return {**DEFAULTS, **current}
+
+
+def clean_settings(new: dict) -> dict:
+    out = {}
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    if num(new.get("delay")) and 0 <= new["delay"] <= 600:
+        out["delay"] = float(new["delay"])
+    if num(new.get("idle")) and 0 <= new["idle"] <= 60:
+        out["idle"] = float(new["idle"])
+    for k in ("focus", "menubar"):
+        if isinstance(new.get(k), bool):
+            out[k] = new[k]
+    return out
+
+
+class Store:
+    """What the window saves (game progress, flashcards, notes) in ~/.whileagent/storage.json.
+
+    The window's own browser storage is wiped whenever the app quits (pywebview runs it in private
+    mode), so the page mirrors every "whileagent:*" key here and reloads them at start."""
+
+    MAX_VALUE = 500_000
+    MAX_TOTAL = 8_000_000
+
+    def __init__(self, path: Path | None = None):
+        self.path = path or HOME / "storage.json"
+        self.lock = threading.Lock()
+        try:
+            self.data = json.loads(self.path.read_text(encoding="utf-8"))
+            assert isinstance(self.data, dict)
+        except Exception:
+            self.data = {}
+
+    def all(self) -> dict:
+        with self.lock:
+            return dict(self.data)
+
+    def update(self, changes: dict) -> bool:
+        """changes: {key: value-as-JSON-text, or None to delete}. Returns False if refused."""
+        ok = {}
+        for k, v in changes.items():
+            if not (isinstance(k, str) and k.startswith("whileagent:") and len(k) <= 200):
+                return False
+            if v is not None and not (isinstance(v, str) and len(v) <= self.MAX_VALUE):
+                return False
+            ok[k] = v
+        with self.lock:
+            merged = {**self.data, **ok}
+            merged = {k: v for k, v in merged.items() if v is not None}
+            if sum(len(k) + len(v) for k, v in merged.items()) > self.MAX_TOTAL:
+                return False
+            self.data = merged
+            try:
+                HOME.mkdir(exist_ok=True)
+                tmp = self.path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(self.data, separators=(",", ":")), encoding="utf-8")
+                os.replace(tmp, self.path)          # never leaves a half-written file
+            except OSError:
+                return False
+        return True
+
+
+class Stats:
+    """Daily "time reclaimed" numbers in ~/.whileagent/stats.json:
+    {"2026-12-20": {"waited": 1080, "progress": {"flashcards": {"cards": 27}}}}"""
+
+    KEEP_DAYS = 90
+
+    def __init__(self, path: Path | None = None):
+        self.path = path or HOME / "stats.json"
+        self.lock = threading.Lock()
+        try:
+            self.days = json.loads(self.path.read_text())
+            assert isinstance(self.days, dict)
+        except Exception:
+            self.days = {}
+
+    @staticmethod
+    def _today() -> str:
+        return time.strftime("%Y-%m-%d")
+
+    def _day(self) -> dict:
+        return self.days.setdefault(self._today(), {"waited": 0, "progress": {}})
+
+    def _save(self):
+        for old in sorted(self.days)[:-self.KEEP_DAYS]:
+            del self.days[old]
+        try:
+            HOME.mkdir(exist_ok=True)
+            self.path.write_text(json.dumps(self.days, separators=(",", ":")))
+        except OSError:
+            pass
+
+    def add_waited(self, seconds: float):
+        if 0 < seconds < 24 * 3600:
+            with self.lock:
+                d = self._day()
+                d["waited"] = round(d.get("waited", 0) + seconds)
+                self._save()
+
+    def add_progress(self, applet: str, unit: str, count: int):
+        with self.lock:
+            p = self._day().setdefault("progress", {}).setdefault(applet, {})
+            p[unit] = p.get(unit, 0) + count
+            self._save()
+
+    def week(self) -> list[dict]:
+        """The last 7 days, oldest first: [{"date", "waited", "progress": {unit: n}}]."""
+        out = []
+        for back in range(6, -1, -1):
+            day = time.strftime("%Y-%m-%d", time.localtime(time.time() - back * 86400))
+            out.append({"date": day, **self._summary(day)})
+        return out
+
+    def _summary(self, day: str) -> dict:
+        with self.lock:
+            d = self.days.get(day, {})
+            totals: dict[str, int] = {}
+            for units in d.get("progress", {}).values():
+                for u, n in units.items():
+                    totals[u] = totals.get(u, 0) + n
+            return {"waited": d.get("waited", 0), "progress": totals}
+
+    def today(self) -> dict:
+        with self.lock:
+            d = self.days.get(self._today(), {})
+            totals: dict[str, int] = {}
+            for units in d.get("progress", {}).values():
+                for u, n in units.items():
+                    totals[u] = totals.get(u, 0) + n
+            return {"waited": d.get("waited", 0), "progress": totals}
+
+
+STALE_AFTER = 30 * 60      # a working session silent this long is treated as gone (crashed terminal, no end hook)
+FORGET_DONE_AFTER = 60 * 60  # finished sessions drop off the list after this
+
+
+class State:
+    """Tracks every agent session (Claude, Cursor, Codex…) and broadcasts changes to the page."""
+
+    def __init__(self, on_change, shown):
+        self.lock = threading.Lock()
+        # session_id -> {state: working|input|idle, agent, project, since, last}
+        self.sessions: dict[str, dict] = {}
+        self.since: float | None = None      # when the current "anyone working" stretch began
+        self.reason = "idle"                 # why we're paused: idle | done | input
+        self.clients: set[queue.Queue] = set()
+        self.stats = Stats()
+        self.store = Store()
+        self.on_change = on_change
+        self.shown = shown                   # () -> is the window visible?
+        self.delay = 15.0                    # seconds of work before showing the game
+        self.snoozed_until = lambda: 0.0     # set by main(): when popups resume
+        threading.Thread(target=self._sweep, daemon=True).start()
+
+    @property
+    def working(self) -> bool:
+        return any(v["state"] == "working" for v in self.sessions.values())
+
+    def _lead(self) -> dict:
+        """The session to name in the status line: the most recently active working one."""
+        busy = [v for v in self.sessions.values() if v["state"] == "working"]
+        pool = busy or list(self.sessions.values())
+        return max(pool, key=lambda v: v["last"]) if pool else {}
+
+    def snapshot(self) -> dict:
+        lead = self._lead()
+        rows = [{"id": sid, **v} for sid, v in self.sessions.items()]
+        return {"type": "state", "working": self.working, "reason": self.reason, "since": self.since,
+                "agent": lead.get("agent", ""), "project": lead.get("project", ""),
+                "count": sum(v["state"] == "working" for v in self.sessions.values()),
+                "list": rows, "shown": self.shown(), "delay": self.delay, "now": time.time(),
+                "snoozed_until": self.snoozed_until(), "today": self.stats.today()}
+
+    def broadcast(self, snap: dict):
+        for q in list(self.clients):
+            q.put(snap)
+
+    def _settle(self, was: bool) -> bool:
+        """Recompute the overall state after a change; returns the new 'working'."""
+        now = self.working
+        if now and not was:
+            self.since = time.time()
+        if was and not now and self.since:
+            self.stats.add_waited(time.time() - self.since)
+        if not now:  # paused: a waiting question beats "done"
+            states = [v["state"] for v in self.sessions.values()]
+            self.reason = "input" if "input" in states else ("done" if was or self.reason == "done" else self.reason)
+        self.broadcast(self.snapshot())
+        return now
+
+    def hook(self, event: str, payload: dict, agent: str = ""):
+        # Claude/Codex send session_id; Cursor uses conversation_id.
+        sid = str(payload.get("session_id") or payload.get("conversation_id") or payload.get("sessionId")
+                  or payload.get("conversationId") or f"{agent}-default")
+        cwd = payload.get("cwd") or (payload.get("workspace_roots") or payload.get("workspacePaths") or [None])[0]
+        # Antigravity subagents: count their activity toward the top-level conversation, ignore their stops.
+        root = payload.get("rootConversationId")
+        if root and str(root) != sid:
+            if event not in ("start", "working", "input"):
+                return
+            sid = str(root)
+        t = time.time()
+        with self.lock:
+            was = self.working
+            if event == "end":
+                self.sessions.pop(sid, None)
+            else:
+                ses = self.sessions.setdefault(sid, {"state": "idle", "agent": agent or "agent", "project": "", "since": None, "last": t})
+                ses["last"] = t
+                if agent:
+                    ses["agent"] = agent
+                if cwd:
+                    ses["project"] = Path(cwd).name
+                new = {"start": "working", "working": "working", "input": "input", "stop": "idle"}.get(event)
+                if new:
+                    if new == "working" and ses["state"] != "working":
+                        ses["since"] = t
+                    ses["state"] = new
+            now = self._settle(was)
+        if now != was:
+            self.on_change(now)
+
+    def _sweep(self):
+        while True:
+            time.sleep(30)
+            t = time.time()
+            with self.lock:
+                was = self.working
+                gone = [sid for sid, v in self.sessions.items()
+                        if (v["state"] != "idle" and t - v["last"] > STALE_AFTER)
+                        or (v["state"] == "idle" and t - v["last"] > FORGET_DONE_AFTER)]
+                if not gone:
+                    continue
+                for sid in gone:
+                    del self.sessions[sid]
+                now = self._settle(was)
+            if now != was:
+                self.on_change(now)
+
+    def refresh(self):
+        with self.lock:
+            self.broadcast(self.snapshot())
+
+    def command(self, cmd: str, **extra):
+        """Ask the page to do something (open an applet, show settings…)."""
+        with self.lock:
+            self.broadcast({"type": "command", "cmd": cmd, **extra})
+
+    def subscribe(self) -> queue.Queue:
+        q: queue.Queue = queue.Queue()
+        with self.lock:
+            self.clients.add(q)
+            q.put(self.snapshot())
+        return q
+
+    def unsubscribe(self, q):
+        with self.lock:
+            self.clients.discard(q)
+
+
+class Handler(BaseHTTPRequestHandler):
+    state: State
+    ctl: "WindowControl"
+
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        u = urllib.parse.urlparse(self.path)
+        if not self.headers.get(CONTROL_HEADER):
+            return self.reply(403)
+        n = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(n) if n else b""
+        if u.path.startswith("/hook/"):
+            try:
+                payload = json.loads(raw or b"{}")
+            except json.JSONDecodeError:
+                payload = {}
+            agent = (urllib.parse.parse_qs(u.query).get("agent") or [""])[0][:20]
+            self.state.hook(u.path.split("/")[2], payload, agent)
+            return self.reply(204)
+        if u.path == "/window/show":
+            self.ctl.show(force_focus=True)
+            return self.reply(204)
+        if u.path == "/window/hide":
+            self.ctl.hide()
+            return self.reply(204)
+        if u.path == "/config":
+            try:
+                changes = clean_settings(json.loads(raw or b"{}"))
+            except (json.JSONDecodeError, AttributeError):
+                return self.reply(400)
+            self.ctl.config.update(save_config(changes))
+            self.state.delay = float(self.ctl.config["delay"])
+            self.state.refresh()
+            return self.send_json(self.ctl.config)
+        if u.path == "/progress":
+            try:
+                p = json.loads(raw or b"{}")
+                applet, unit, count = str(p["applet"]), str(p["unit"]), p["count"]
+            except (json.JSONDecodeError, KeyError, TypeError):
+                return self.reply(400)
+            if not (re.fullmatch(r"[a-z0-9_-]{1,40}", applet) and re.fullmatch(r"[a-z][a-z ]{0,23}", unit)
+                    and isinstance(count, int) and 0 < count <= 1000):
+                return self.reply(400)
+            self.state.stats.add_progress(applet, unit, count)
+            self.state.refresh()
+            return self.reply(204)
+        if u.path == "/store":
+            try:
+                changes = json.loads(raw or b"{}")
+                assert isinstance(changes, dict)
+            except (json.JSONDecodeError, AssertionError):
+                return self.reply(400)
+            return self.reply(204 if self.state.store.update(changes) else 413)
+        if u.path == "/snooze":
+            mins = (urllib.parse.parse_qs(u.query).get("minutes") or ["0"])[0]
+            self.ctl.snooze(float(mins) if mins.replace(".", "", 1).isdigit() else 0)
+            return self.reply(204)
+        if u.path == "/window/pin":
+            # a tool (e.g. the scratchpad) is open: don't auto-hide when the agent finishes
+            self.ctl.pinned = (urllib.parse.parse_qs(u.query).get("on") or ["0"])[0] == "1"
+            return self.reply(204)
+        if u.path == "/clipboard":
+            return self.reply(204 if copy_to_clipboard(raw[:200_000].decode("utf-8", "replace")) else 501)
+        if u.path == "/quit":
+            self.reply(204)
+            threading.Timer(0.2, lambda: os._exit(0)).start()
+            return
+        self.reply(404)
+
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path)
+        if u.path == "/state":
+            return self.stream()
+        if u.path == "/store":
+            # only the WhileAgent page itself (not a site that points its own name at this computer)
+            if self.headers.get("Host", "") not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"):
+                return self.reply(403)
+            return self.send_json(self.state.store.all())
+        if u.path == "/stats":
+            return self.send_json({"week": self.state.stats.week()})
+        if u.path == "/health":
+            snap = self.state.snapshot()
+            snap.update(config=self.ctl.config, pid=os.getpid())
+            return self.send_json(snap)
+        if u.path == "/":
+            self.send_response(302)
+            self.send_header("Location", "/shell/")
+            self.end_headers()
+            return
+        f = (WEB / u.path.lstrip("/")).resolve()
+        if f.is_dir():
+            f = f / "index.html"
+        if not f.is_relative_to(WEB) or not f.is_file():
+            return self.reply(404)
+        data = f.read_bytes()
+        self.send_response(200)
+        if u.path.startswith("/applets/"):
+            # applets run in a sandboxed frame (no origin), so their own files need CORS to load
+            self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Content-Type", TYPES.get(f.suffix, "application/octet-stream"))
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def send_json(self, obj):
+        data = json.dumps(obj).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def reply(self, code: int):
+        self.send_response(code)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def stream(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        q = self.state.subscribe()
+        try:
+            while True:
+                try:
+                    self.wfile.write(f"data: {json.dumps(q.get(timeout=15))}\n\n".encode())
+                except queue.Empty:
+                    self.wfile.write(b": ping\n\n")
+                self.wfile.flush()
+        except OSError:
+            pass
+        finally:
+            self.state.unsubscribe(q)
+
+
+class WindowControl:
+    """Shows the window after `delay` seconds of work, hides it when work stops,
+    and hands keyboard focus back to the app you were in."""
+
+    def __init__(self, config: dict):
+        self.config = config
+        self.window = None
+        self.state: State | None = None
+        self.prev_app = None
+        self.visible = False
+        self.pinned = False                  # set by the page while a tool applet is open
+        self.snooze_until = 0.0              # "don't pop up" until this time
+        self.show_timer: threading.Timer | None = None
+        self.hide_timer: threading.Timer | None = None
+
+    # -- macOS helpers (no-ops elsewhere)
+    def _frontmost(self):
+        try:
+            from AppKit import NSWorkspace
+            app = NSWorkspace.sharedWorkspace().frontmostApplication()
+            return None if app is None or app.processIdentifier() == os.getpid() else app
+        except Exception:
+            return None
+
+    def _we_are_active(self) -> bool:
+        try:
+            from AppKit import NSApplication
+            return bool(NSApplication.sharedApplication().isActive())
+        except Exception:
+            return False
+
+    def _restore_focus(self):
+        try:
+            from AppKit import NSApplicationActivateIgnoringOtherApps
+            if self.prev_app is not None and self._we_are_active():
+                self.prev_app.activateWithOptions_(NSApplicationActivateIgnoringOtherApps)
+        except Exception:
+            pass
+
+    def _front_without_focus(self):
+        """Bring the window on top without activating the app (keeps your typing where it is)."""
+        try:
+            from PyObjCTools import AppHelper
+            AppHelper.callAfter(self.window.native.orderFrontRegardless)
+        except Exception:
+            self.window.show()
+
+    def _cancel(self, attr):
+        t = getattr(self, attr)
+        if t:
+            t.cancel()
+            setattr(self, attr, None)
+
+    def show(self, force_focus: bool = False):
+        self._cancel("show_timer")
+        self._cancel("hide_timer")
+        if self.window is None or self.visible:
+            return
+        self.prev_app = self._frontmost() or self.prev_app
+        if force_focus or self.config.get("focus"):
+            self.window.show()
+        else:
+            self._front_without_focus()
+        self.visible = True
+        if self.state:
+            self.state.refresh()
+
+    def hide(self, delay: float = 0):
+        self._cancel("show_timer")
+        self._cancel("hide_timer")
+        if self.window is None:
+            return
+
+        def go():
+            self.hide_timer = None
+            if self.visible:
+                self._restore_focus()
+                self.window.hide()
+                self.visible = False
+                if self.state:
+                    self.state.refresh()
+
+        if delay:
+            self.hide_timer = threading.Timer(delay, go)
+            self.hide_timer.daemon = True
+            self.hide_timer.start()
+        else:
+            go()
+
+    @property
+    def snoozed(self) -> bool:
+        return time.time() < self.snooze_until
+
+    def snooze(self, minutes: float):
+        self.snooze_until = time.time() + minutes * 60 if minutes > 0 else 0.0
+        if self.snoozed and self.visible:
+            self.hide()
+        if self.state:
+            self.state.refresh()
+
+    def _show_when_idle(self):
+        """After the delay: wait until you stop typing for a moment, so the popup never lands mid-sentence."""
+        need = float(self.config.get("idle", 3) or 0)
+        while need and self.state and self.state.working and self.show_timer and input_idle_seconds() < need:
+            time.sleep(0.5)
+        if (self.state is None or self.state.working) and not self.snoozed:
+            self.show()
+
+    def on_change(self, working: bool):
+        if working:
+            self._cancel("hide_timer")
+            if not self.visible and not self.show_timer:
+                self.show_timer = threading.Timer(float(self.config.get("delay", 15)), self._show_when_idle)
+                self.show_timer.daemon = True
+                self.show_timer.start()
+        else:
+            self._cancel("show_timer")   # finished before the delay: never pop up
+            # Hide again only if you weren't using it: if you clicked into WhileAgent, it stays (Esc to leave).
+            if self.visible and not self.pinned and not self._we_are_active():
+                self.hide(HIDE_DELAY)
+
+
+def bottom_right(width: int, height: int) -> tuple[int | None, int | None]:
+    try:
+        import webview
+        s = webview.screens[0]
+        return s.width - width - 24, s.height - height - 60
+    except Exception:
+        return None, None
+
+
+def hide_dock_icon():
+    """Run as a background accessory app: no Dock icon, no menu bar takeover."""
+    try:
+        from AppKit import NSApplication
+        from PyObjCTools import AppHelper
+        AppHelper.callAfter(lambda: NSApplication.sharedApplication().setActivationPolicy_(1))
+    except Exception:
+        pass
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--port", type=int, default=PORT)
+    ap.add_argument("--show", action="store_true", help="start with the window visible")
+    ap.add_argument("--no-window", action="store_true", help="server only (use a browser)")
+    ap.add_argument("--delay", type=float, help="seconds of work before the window appears")
+    ap.add_argument("--focus", action="store_true", help="take keyboard focus when appearing")
+    a = ap.parse_args()
+
+    config = load_config()
+    if a.delay is not None:
+        config["delay"] = a.delay
+    if a.focus:
+        config["focus"] = True
+
+    ctl = WindowControl(config)
+    state = State(on_change=ctl.on_change, shown=lambda: ctl.visible if ctl.window else None)
+    ctl.state = state
+    state.delay = float(config["delay"])
+    state.snoozed_until = lambda: ctl.snooze_until if ctl.snoozed else 0.0
+    Handler.state, Handler.ctl = state, ctl
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
+    except OSError as e:
+        if e.errno == 48:
+            raise SystemExit(f"Port {a.port} is busy: WhileAgent is probably already running.")
+        raise
+    srv.daemon_threads = True
+    url = f"http://127.0.0.1:{a.port}/shell/"
+    print(f"⏳ WhileAgent listening on {url}  (delay {config['delay']}s, focus {config['focus']})", flush=True)
+
+    if a.no_window:
+        try:
+            srv.serve_forever()
+        except KeyboardInterrupt:
+            print()
+        return
+
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    import webview
+    w, h = 620, 430
+    x, y = bottom_right(w, h)
+    win = webview.create_window("WhileAgent", url, width=w, height=h, x=x, y=y, on_top=True,
+                                hidden=not a.show, min_size=(480, 340))
+    ctl.window, ctl.visible = win, a.show
+
+    def closing():
+        ctl.hide()     # closing just hides; quit with /whileagent:off
+        return False
+
+    win.events.closing += closing
+    def on_start():
+        hide_dock_icon()
+        if config.get("menubar", True):
+            import menubar
+            menubar.start(state, ctl, url)
+
+    try:
+        webview.start(on_start)
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

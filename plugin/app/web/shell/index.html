@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>whileagent</title>
+<style>
+  :root {
+    --bg:#14141f; --bg2:#181927; --panel:#1d1e2e; --panel2:#24253a; --line:#2c2e47; --line2:#3a3d5e;
+    --text:#ecebff; --dim:#8f8db0; --faint:#5d5b7c;
+    --sand:#ffb43c; --sand2:#ffd54a; --work:#6fd3ff; --ok:#7dffa0; --warn:#ffd54a;
+    --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --r: 8px;
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text); font:13px/1.45 var(--ui); }
+  body { display:grid; grid-template-columns:60px 1fr; grid-template-rows:36px 1fr; }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  ::selection { background:#ffb43c55; }
+
+  /* ---------------------------------------------------------------- rail */
+  #rail { grid-row:1 / 3; display:flex; flex-direction:column; align-items:stretch; gap:2px; padding:8px 6px;
+          background:var(--bg2); border-right:1px solid var(--line); }
+  #mark { display:flex; justify-content:center; padding:2px 0 10px; }
+  #mark svg { width:20px; height:26px; }
+  .nav { position:relative; display:flex; flex-direction:column; align-items:center; gap:3px; padding:7px 0 6px;
+         background:transparent; border:0; border-radius:var(--r); color:var(--dim); }
+  .nav svg { width:18px; height:18px; }
+  .nav span { font-size:9.5px; letter-spacing:.02em; }
+  .nav:hover { color:var(--text); background:var(--panel); }
+  .nav.on { color:var(--text); background:var(--panel2); }
+  .nav.on::before { content:''; position:absolute; left:-6px; top:8px; bottom:8px; width:3px; border-radius:0 3px 3px 0; background:var(--sand); }
+  .nav .badge { position:absolute; top:5px; right:9px; width:7px; height:7px; border-radius:50%; background:var(--warn); display:none; }
+  .nav .badge.on { display:block; }
+  #rail .grow { flex:1; }
+
+  /* ---------------------------------------------------------------- status strip */
+  #strip { position:relative; display:flex; align-items:center; gap:10px; padding:0 8px 0 14px; border-bottom:1px solid var(--line); background:var(--bg); }
+  #dot { width:8px; height:8px; border-radius:50%; background:var(--faint); flex:none; }
+  #strip.working #dot { background:var(--work); animation:pulse 1.6s infinite; }
+  #strip.input #dot { background:var(--warn); }
+  #strip.done #dot { background:var(--ok); }
+  @keyframes pulse { 0% { box-shadow:0 0 0 0 #6fd3ff77 } 70% { box-shadow:0 0 0 7px #6fd3ff00 } 100% { box-shadow:0 0 0 0 #6fd3ff00 } }
+  #stripText { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--dim); }
+  #stripText b { color:var(--text); font-weight:600; }
+  #timer { font-family:var(--mono); font-size:12px; color:var(--dim); }
+  #strip.working #timer { color:var(--work); }
+  #hide { width:26px; height:26px; border:0; border-radius:6px; background:transparent; color:var(--faint); font-size:14px; }
+  #hide:hover { background:var(--panel); color:var(--text); }
+  #fuse { position:absolute; left:0; bottom:-1px; height:2px; width:0; background:linear-gradient(90deg, var(--sand), var(--sand2)); transition:width .5s linear; }
+
+  /* ---------------------------------------------------------------- pages */
+  #main { position:relative; overflow:hidden;
+          background-image:radial-gradient(#ffffff09 1px, transparent 1px); background-size:12px 12px; }
+  .page { position:absolute; inset:0; overflow:auto; padding:18px 20px; opacity:0; visibility:hidden; transform:translateY(6px);
+          transition:opacity .18s ease, transform .18s ease, visibility 0s .18s; }
+  .page.on { opacity:1; visibility:visible; transform:none; transition:opacity .18s ease, transform .18s ease; }
+  #page-applet { padding:0; overflow:hidden; background:var(--bg); }
+  #page-applet iframe { width:100%; height:100%; border:0; display:block; background:var(--bg); }
+  @media (prefers-reduced-motion: reduce) { .page, .page.on { transition:none; transform:none; } #fuse { transition:none; } #strip.working #dot { animation:none; } }
+
+  h1 { margin:0; font-size:19px; font-weight:650; letter-spacing:-.01em; }
+  h2 { margin:0 0 10px; font-size:15px; font-weight:650; }
+  .sub { color:var(--dim); margin-top:2px; }
+  .label { font-size:10.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--faint); margin:18px 0 8px; }
+
+  /* cards */
+  .card { display:flex; align-items:center; gap:12px; width:100%; padding:11px 12px; text-align:left;
+          background:var(--panel); border:1px solid var(--line); border-radius:var(--r); color:var(--text); }
+  button.card:hover { border-color:var(--line2); background:var(--panel2); }
+  .card[hidden] { display:none; }
+  .card .ico { width:36px; height:36px; flex:none; display:grid; place-items:center; font-size:20px; border-radius:7px; background:var(--bg2); border:1px solid var(--line); }
+  .card .body { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .card .name { font-weight:600; }
+  .card .desc { color:var(--dim); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card .meta { color:var(--dim); font-size:11.5px; font-family:var(--mono); white-space:nowrap; }
+  .card .go { color:var(--sand); font-size:12px; font-weight:600; white-space:nowrap; }
+  .list { display:flex; flex-direction:column; gap:8px; }
+
+  /* home */
+  #hero { display:flex; align-items:center; gap:14px; }
+  #hero svg { width:30px; height:38px; flex:none; }
+  .working #sand { animation:drip 1s steps(2) infinite; }
+  @keyframes drip { 0%,100% { opacity:.25 } 50% { opacity:1 } }
+  #heroTitle.working { color:var(--work); } #heroTitle.input { color:var(--warn); } #heroTitle.done { color:var(--ok); }
+  #nextCard .ico { background:#ffb43c18; border-color:#ffb43c55; }
+  #nextCard .desc { color:var(--text); }
+  .pill { font:600 11.5px var(--ui); padding:4px 10px; border-radius:999px; border:1px solid var(--line2); background:var(--panel2); color:var(--text); }
+  .pill:hover { border-color:var(--sand); }
+  .pill.primary { background:var(--sand); border-color:var(--sand); color:#1a1408; }
+  .row { display:flex; align-items:center; gap:10px; padding:7px 10px; border-radius:7px; background:var(--panel); border:1px solid var(--line); font-size:12.5px; }
+  .row .who { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .what { font-family:var(--mono); font-size:11.5px; color:var(--dim); }
+  .row.working .what { color:var(--work); } .row.input .what { color:var(--warn); } .row.idle .what { color:var(--ok); }
+  .row .d { width:7px; height:7px; border-radius:50%; flex:none; background:var(--faint); }
+  .row.working .d { background:var(--work); } .row.input .d { background:var(--warn); } .row.idle .d { background:var(--ok); }
+  #todayLine { margin-top:18px; color:var(--dim); font-size:12px; }
+  #todayLine b { color:var(--sand); font-weight:600; }
+
+  /* today */
+  #bigNum { font:700 34px/1 var(--mono); color:var(--sand); letter-spacing:-.02em; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  .chip { padding:4px 10px; border-radius:999px; background:var(--panel); border:1px solid var(--line); font-size:12px; }
+  .chip b { font-family:var(--mono); color:var(--text); }
+  #chart { display:grid; grid-template-columns:repeat(7, 1fr); gap:10px; align-items:end; height:110px; padding:10px 12px 0;
+           background:var(--panel); border:1px solid var(--line); border-radius:var(--r); }
+  .bar { display:flex; flex-direction:column; align-items:center; gap:4px; height:100%; justify-content:flex-end; }
+  .bar i { display:block; width:100%; max-width:26px; min-height:2px; border-radius:4px 4px 1px 1px; background:var(--line2); }
+  .bar.today i { background:linear-gradient(180deg, var(--sand2), var(--sand)); }
+  .bar span { font-size:10px; color:var(--faint); padding-bottom:6px; }
+  .bar em { font:10px var(--mono); color:var(--dim); font-style:normal; min-height:1em; }
+  #weekLine { margin-top:10px; color:var(--dim); font-size:12px; }
+
+  /* settings */
+  .setting { display:flex; align-items:center; gap:12px; padding:11px 12px; background:var(--panel); border:1px solid var(--line); }
+  .setting:first-child { border-radius:var(--r) var(--r) 0 0; } .setting:last-child { border-radius:0 0 var(--r) var(--r); }
+  .setting + .setting { border-top:0; }
+  .setting .body { flex:1; } .setting small { display:block; color:var(--dim); font-size:11.5px; }
+  .setting input[type=number] { width:62px; padding:4px 6px; font:13px var(--mono); color:var(--text); background:var(--bg); border:1px solid var(--line2); border-radius:6px; text-align:right; }
+  .switch { position:relative; width:34px; height:20px; flex:none; }
+  .switch input { opacity:0; position:absolute; inset:0; margin:0; cursor:pointer; }
+  .switch i { position:absolute; inset:0; border-radius:999px; background:var(--line2); transition:background .15s; pointer-events:none; }
+  .switch i::after { content:''; position:absolute; top:3px; left:3px; width:14px; height:14px; border-radius:50%; background:#fff; transition:transform .15s; }
+  .switch input:checked + i { background:var(--sand); } .switch input:checked + i::after { transform:translateX(14px); }
+  #saveRow { display:flex; align-items:center; gap:10px; margin-top:12px; }
+  #saveMsg { color:var(--ok); font-size:12px; }
+  #about { margin-top:18px; color:var(--faint); font-size:11.5px; }
+  #about a { color:var(--dim); }
+
+  /* banners about agents, over any page */
+  #toasts { position:absolute; bottom:10px; left:50%; transform:translateX(-50%); z-index:20; display:flex; flex-direction:column; gap:6px;
+            width:min(92%, 440px); pointer-events:none; }
+  .toast { display:flex; align-items:center; gap:10px; padding:8px 12px; border-radius:var(--r); pointer-events:auto;
+           background:#1d1e2ef2; border:1px solid var(--ok); box-shadow:0 6px 20px #0008; animation:drop .25s ease-out; }
+  .toast.input { border-color:var(--warn); }
+  .toast span { flex:1; } .toast button { border:0; background:transparent; color:var(--dim); }
+  @keyframes drop { from { transform:translateY(8px); opacity:0 } to { transform:none; opacity:1 } }
+  .empty { color:var(--dim); padding:14px; text-align:center; border:1px dashed var(--line2); border-radius:var(--r); }
+</style>
+</head>
+<body>
+  <!-- pixel icons (12×12), drawn once and reused -->
+  <svg width="0" height="0" style="position:absolute">
+    <defs>
+      <g id="i-home"><path d="M5 1h2v1H5zM4 2h4v1H4zM3 3h6v1H3zM2 4h8v1H2zM1 5h10v1H1zM2 6h1v5H2zM9 6h1v5H9zM2 10h8v1H2zM5 7h2v4H5z"/></g>
+      <g id="i-games"><path d="M2 3h8v1H2zM1 4h1v5H1zM10 4h1v5h-1zM2 9h2v1H2zM8 9h2v1H8zM4 8h4v1H4zM3 5h1v3H3zM2 6h3v1H2zM8 5h1v1H8zM9 6h1v1H9zM7 6h1v1H7z"/></g>
+      <g id="i-learn"><path d="M3 1h8v1H3zM10 2h1v6h-1zM1 3h8v1H1zM1 4h1v7H1zM8 4h1v7H8zM1 10h8v1H1zM3 6h4v1H3zM3 8h3v1H3z"/></g>
+      <g id="i-notes"><path d="M9 1h2v2H9zM8 2h2v2H8zM7 3h2v2H7zM6 4h2v2H6zM5 5h2v2H5zM4 6h2v2H4zM3 7h2v2H3zM2 8h2v2H2zM1 10h1v1H1zM6 10h5v1H6z"/></g>
+      <g id="i-today"><path d="M1 10h10v1H1zM2 6h2v4H2zM5 3h2v7H5zM8 7h2v3H8z"/></g>
+      <g id="i-settings"><path d="M1 3h10v1H1zM1 8h10v1H1zM3 2h2v3H3zM7 7h2v3H7z"/></g>
+    </defs>
+  </svg>
+
+  <nav id="rail">
+    <div id="mark" title="whileagent">
+      <svg viewBox="0 0 11 14" shape-rendering="crispEdges">
+        <rect x="0" y="0" width="11" height="1" fill="#ffb43c"/><rect x="0" y="13" width="11" height="1" fill="#ffb43c"/>
+        <rect x="1" y="1" width="1" height="4" fill="#8f8db0"/><rect x="9" y="1" width="1" height="4" fill="#8f8db0"/>
+        <rect x="2" y="5" width="1" height="1" fill="#8f8db0"/><rect x="8" y="5" width="1" height="1" fill="#8f8db0"/>
+        <rect x="3" y="6" width="1" height="2" fill="#8f8db0"/><rect x="7" y="6" width="1" height="2" fill="#8f8db0"/>
+        <rect x="2" y="8" width="1" height="1" fill="#8f8db0"/><rect x="8" y="8" width="1" height="1" fill="#8f8db0"/>
+        <rect x="1" y="9" width="1" height="4" fill="#8f8db0"/><rect x="9" y="9" width="1" height="4" fill="#8f8db0"/>
+        <rect x="2" y="2" width="7" height="2" fill="#ffd54a"/><rect x="3" y="4" width="5" height="1" fill="#ffd54a"/>
+        <rect x="5" y="6" width="1" height="4" fill="#ffd54a"/>
+        <rect x="3" y="11" width="5" height="1" fill="#ffd54a"/><rect x="2" y="12" width="7" height="1" fill="#ffd54a"/>
+      </svg>
+    </div>
+    <button class="nav" data-view="home" title="Home"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><use href="#i-home"/></svg><span>Home</span><i class="badge" id="homeBadge"></i></button>
+    <button class="nav" data-view="games" title="Games"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><use href="#i-games"/></svg><span>Games</span></button>
+    <button class="nav" data-view="learn" title="Learn"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><use href="#i-learn"/></svg><span>Learn</span></button>
+    <button class="nav" data-view="notes" title="Next prompt"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><use href="#i-notes"/></svg><span>Notes</span></button>
+    <button class="nav" data-view="today" title="Today"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><use href="#i-today"/></svg><span>Today</span></button>
+    <div class="grow"></div>
+    <button class="nav" data-view="settings" title="Settings"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><use href="#i-settings"/></svg><span>Settings</span></button>
+  </nav>
+
+  <header id="strip">
+    <i id="dot"></i>
+    <span id="stripText">No agent running</span>
+    <span id="timer"></span>
+    <button id="hide" title="Hide (Esc)">✕</button>
+    <i id="fuse"></i>
+  </header>
+
+  <main id="main">
+    <div id="toasts"></div>
+
+    <section class="page" id="page-home">
+      <div id="hero">
+        <svg viewBox="0 0 11 14" shape-rendering="crispEdges">
+          <rect x="0" y="0" width="11" height="1" fill="#ffb43c"/><rect x="0" y="13" width="11" height="1" fill="#ffb43c"/>
+          <rect x="1" y="1" width="1" height="4" fill="#5d5b7c"/><rect x="9" y="1" width="1" height="4" fill="#5d5b7c"/>
+          <rect x="2" y="5" width="1" height="1" fill="#5d5b7c"/><rect x="8" y="5" width="1" height="1" fill="#5d5b7c"/>
+          <rect x="3" y="6" width="1" height="2" fill="#5d5b7c"/><rect x="7" y="6" width="1" height="2" fill="#5d5b7c"/>
+          <rect x="2" y="8" width="1" height="1" fill="#5d5b7c"/><rect x="8" y="8" width="1" height="1" fill="#5d5b7c"/>
+          <rect x="1" y="9" width="1" height="4" fill="#5d5b7c"/><rect x="9" y="9" width="1" height="4" fill="#5d5b7c"/>
+          <rect x="2" y="2" width="7" height="2" fill="#ffd54a"/><rect x="3" y="4" width="5" height="1" fill="#ffd54a"/>
+          <rect id="sand" x="5" y="6" width="1" height="4" fill="#ffd54a"/>
+          <rect x="3" y="11" width="5" height="1" fill="#ffd54a"/><rect x="2" y="12" width="7" height="1" fill="#ffd54a"/>
+        </svg>
+        <div><h1 id="heroTitle">Ready when your agent is</h1><div class="sub" id="heroSub"></div></div>
+      </div>
+      <div class="label">Continue</div>
+      <div class="list">
+        <button class="card" id="continueCard"><span class="ico"></span><span class="body"><span class="name"></span><span class="desc"></span></span><span class="go">Play ▸</span></button>
+        <div class="card" id="nextCard" hidden><span class="ico">📝</span><span class="body"><span class="name">Next prompt</span><span class="desc" id="nextText"></span></span>
+          <button class="pill primary" id="nextCopy">Copy</button><button class="pill" id="nextEdit">Edit</button></div>
+      </div>
+      <div id="sessionsBox" hidden><div class="label">Sessions</div><div class="list" id="sessions"></div></div>
+      <div id="todayLine"></div>
+    </section>
+
+    <section class="page" id="page-games"><h2>Games</h2><div class="sub" style="margin:-6px 0 14px">Short and pausable: they stop the moment your agent needs you.</div><div class="list" id="list-games"></div></section>
+    <section class="page" id="page-learn"><h2>Learn</h2><div class="sub" style="margin:-6px 0 14px">A few cards each wait. Progress is saved.</div><div class="list" id="list-learn"></div></section>
+
+    <section class="page" id="page-today">
+      <h2>Time reclaimed</h2>
+      <div id="bigNum">0 min</div>
+      <div class="sub">of agent time today</div>
+      <div class="chips" id="chips"></div>
+      <div class="label">Last 7 days</div>
+      <div id="chart"></div>
+      <div id="weekLine"></div>
+    </section>
+
+    <section class="page" id="page-settings">
+      <h2>Settings</h2>
+      <form id="settingsForm">
+        <div class="settings">
+          <label class="setting"><span class="body">Appear after<small>seconds of agent work before WhileAgent opens</small></span><input type="number" name="delay" min="0" max="600" step="1"></label>
+          <label class="setting"><span class="body">Wait for a typing pause<small>seconds without typing, so it never lands mid-sentence (0 = off)</small></span><input type="number" name="idle" min="0" max="60" step="1"></label>
+          <label class="setting"><span class="body">Take keyboard focus<small>when the window appears</small></span><span class="switch"><input type="checkbox" name="focus"><i></i></span></label>
+          <label class="setting"><span class="body">Menu-bar icon<small>status at a glance (applies after a restart)</small></span><span class="switch"><input type="checkbox" name="menubar"><i></i></span></label>
+        </div>
+        <div id="saveRow"><button class="pill primary" type="submit">Save</button><span id="saveMsg"></span></div>
+      </form>
+      <div id="about">WhileAgent · everything stays on this computer · <a href="/" target="_blank">open in browser</a></div>
+    </section>
+
+    <section class="page" id="page-applet"><iframe id="applet" title="applet" sandbox="allow-scripts"></iframe></section>
+  </main>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const frame = $('applet');
+const NAMES = { claude: 'Claude', cursor: 'Cursor', codex: 'Codex', copilot: 'Copilot', droid: 'Droid', antigravity: 'Antigravity' };
+const SECTION = { game: 'games', learn: 'learn', tool: 'notes' };
+
+let state = { working: false, reason: 'idle', since: null, project: '', delay: 15, list: [] };
+let clockSkew = 0, applets = [], current = null, lastDone = null;
+let view = 'home';            // home | games | learn | today | settings | applet
+let openedBy = null;          // 'auto' or 'user': who opened the applet on screen
+let autoFor = null;           // the work stretch we already opened a game for (or you skipped with Esc / a menu)
+let onPlay = false, pinned = false;
+
+const nameOf = (a) => NAMES[a] || (a ? a[0].toUpperCase() + a.slice(1) : 'Your agent');
+const who = () => nameOf(state.agent);
+const nowS = () => Date.now() / 1000 - clockSkew;                       // server clock
+const elapsed = () => state.since ? Math.max(0, nowS() - state.since) : 0;
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const minutes = (sec) => { const m = Math.floor(sec / 60); return m < 1 ? '0 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+const ago = (t) => { const m = Math.floor((nowS() - t) / 60); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`; };
+const plural = (n, u) => `${n} ${n === 1 ? u.replace(/s$/, '') : u}`;
+
+// ---------------------------------------------------------------- saving
+// The native window's browser storage is wiped when the app quits, so every saved value is also
+// kept by the server (~/.whileagent/storage.json) and loaded back at start. Writes go out in small batches.
+const unsent = {};
+let flushTimer = null;
+function keep(k, v) {
+  try { localStorage.setItem(k, v); } catch (e) { /* full: the server copy still counts */ }
+  unsent[k] = v;
+  clearTimeout(flushTimer); flushTimer = setTimeout(flush, 400);
+}
+function flush() {
+  clearTimeout(flushTimer);
+  const batch = { ...unsent };
+  if (!Object.keys(batch).length) return;
+  for (const k in batch) delete unsent[k];
+  const body = JSON.stringify(batch);
+  fetch('/store', { method: 'POST', headers: { 'X-WhileAgent': '1' }, body, keepalive: body.length < 60000 })
+    .then((r) => { if (!r.ok && r.status !== 413) throw new Error(r.status); })
+    .catch(() => {           // app busy or restarting: try again soon, without overwriting newer values
+      for (const k in batch) if (!(k in unsent)) unsent[k] = batch[k];
+      flushTimer = setTimeout(flush, 5000);
+    });
+}
+async function loadSaved() {
+  let server = null;
+  try { const r = await fetch('/store'); if (r.ok) server = await r.json(); } catch (e) { /* offline */ }
+  if (!server) return;
+  for (const [k, v] of Object.entries(server)) { try { localStorage.setItem(k, v); } catch (e) { /* full */ } }
+  for (let i = 0; i < localStorage.length; i++) {     // saved here before the server kept copies: send once
+    const k = localStorage.key(i);
+    if (k.startsWith('whileagent:') && !(k in server)) unsent[k] = localStorage.getItem(k);
+  }
+  flush();
+}
+addEventListener('pagehide', flush);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+
+// ---------------------------------------------------------------- applets
+const info = (id = current) => applets.find((a) => a.id === id) || {};
+const sectionOf = (a) => SECTION[a.kind] || 'games';
+const entryOf = (id) => `/applets/${id}/${String(info(id).entry || 'index.html').replace(/^\/+|\.\./g, '')}`;
+const saved = (id, k) => { try { return JSON.parse(localStorage.getItem(`whileagent:${id}:${k}`)); } catch (e) { return null; } };
+
+async function loadApplets() {
+  const ids = await (await fetch('/applets/index.json')).json();
+  for (const id of ids) {
+    try { applets.push({ id, ...(await (await fetch(`/applets/${id}/manifest.json`)).json()) }); } catch (e) { /* skip broken */ }
+  }
+  current = lastGame();
+  if (current) frame.src = entryOf(current);
+}
+function lastGame() {     // what "Continue" and the automatic open use: the last game or learning applet
+  const id = localStorage.getItem('whileagent:lastplay');
+  return applets.some((a) => a.id === id && a.kind !== 'tool') ? id : applets.find((a) => a.kind !== 'tool')?.id;
+}
+function statFor(a) {
+  const g = (k) => saved(a.id, k);
+  if (a.id === 'runner') { const b = g('best'); return b ? `best ${b}` : 'no runs yet'; }
+  if (a.id === 'flashcards') {
+    const deck = g('deck') || 'spanish', d = g(`deck:${deck}`);
+    return `${deck} · ${d ? Object.values(d.progress || {}).filter((p) => p.box >= 3).length : 0} learned`;
+  }
+  if (a.id === 'pixels') { const st = g('stats'); return st && st.solved ? `${st.solved} solved` : 'new'; }
+  if (a.id === 'chess') { const st = g('stats'); return st && st.solved ? `${st.solved} solved · best streak ${st.best || 0}` : 'new'; }
+  if (a.id === 'scratchpad') { const n = (g('notes') || []).length; return `${n} saved`; }
+  return '';
+}
+function appletCard(a) {
+  const b = document.createElement('button');
+  b.className = 'card';
+  b.innerHTML = '<span class="ico"></span><span class="body"><span class="name"></span><span class="desc"></span></span><span class="meta"></span>';
+  b.querySelector('.ico').textContent = a.icon || '▪';
+  b.querySelector('.name').textContent = a.name;
+  b.querySelector('.desc').textContent = a.description || '';
+  b.querySelector('.meta').textContent = statFor(a);
+  b.onclick = () => openApplet(a.id, 'user');
+  return b;
+}
+function renderLists() {
+  for (const sec of ['games', 'learn']) {
+    const items = applets.filter((a) => sectionOf(a) === sec);
+    $(`list-${sec}`).replaceChildren(...(items.length ? items.map(appletCard) : [Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Nothing here yet.' })]));
+  }
+}
+
+// ---------------------------------------------------------------- navigation
+function go(v) {
+  if (v === 'notes') { const tool = applets.find((a) => a.kind === 'tool'); if (tool) openApplet(tool.id, 'user'); return; }
+  view = v;
+  renderView();
+}
+function openApplet(id, by) {
+  if (!applets.some((a) => a.id === id)) return;
+  if (id !== current) { current = id; frame.src = entryOf(id); }
+  if (info(id).kind !== 'tool') keep('whileagent:lastplay', id);
+  openedBy = by;
+  view = 'applet';
+  renderView();
+}
+function renderView() {
+  for (const p of document.querySelectorAll('.page')) p.classList.toggle('on', p.id === `page-${view}`);
+  const navOn = view === 'applet' ? sectionOf(info()) : view;
+  for (const n of document.querySelectorAll('.nav')) n.classList.toggle('on', n.dataset.view === navOn);
+  if (view === 'games' || view === 'learn') renderLists();
+  if (view === 'today') loadWeek();
+  if (view === 'settings') loadSettings();
+  if (view !== 'applet') dropToast('__agent');
+  updatePlay();
+  render();
+}
+function updatePlay() {
+  const want = view === 'applet' && state.shown !== false;      // never play in a hidden window
+  if (want !== onPlay) { onPlay = want; if (onPlay) setTimeout(() => frame.focus(), 200); tellApplet(); }
+  const pin = view === 'applet' && info().kind === 'tool';       // tools keep the window open until you leave
+  if (pin !== pinned) { pinned = pin; control(`/window/pin?on=${pin ? 1 : 0}`).catch(() => {}); }
+}
+for (const n of document.querySelectorAll('.nav')) n.onclick = () => { if (state.working) autoFor = state.since; go(n.dataset.view); };
+
+// Esc: leave. From a game: back home and (in the popup window) hand focus back to your editor.
+function escapeOut() {
+  dropToast('__agent');
+  if (state.working) autoFor = state.since;
+  const leave = view === 'applet' || view === 'home';
+  go('home');
+  if (leave && state.shown === true) control('/window/hide');
+}
+addEventListener('keydown', (e) => { if (e.key === 'Escape') escapeOut(); });
+$('hide').onclick = () => control('/window/hide');
+
+// ---------------------------------------------------------------- applet bridge (SDK v2)
+// Applets live in a sandboxed frame with no origin: they reach storage, status and progress only
+// through these messages, and only what their manifest's "permissions" allow.
+const allowed = (perm) => (info().permissions || []).includes(perm);
+const send = (msg) => frame.contentWindow?.postMessage({ whileagent: 1, ...msg }, '*');
+const statusName = () => state.working ? 'working' : state.reason === 'input' ? 'input' : state.reason === 'done' ? 'done' : 'idle';
+function context() {
+  const base = { elapsedSec: Math.round(elapsed()) };
+  return allowed('agent-status') ? { ...base, agent: state.agent, project: state.project, sessions: state.count } : base;
+}
+function appletStorage(id) {
+  const pre = `whileagent:${id}:`, out = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k.startsWith(pre)) { try { out[k.slice(pre.length)] = JSON.parse(localStorage.getItem(k)); } catch (e) { /* skip */ } }
+  }
+  return out;
+}
+function tellApplet() {
+  if (onPlay) send({ type: 'play', context: context() });
+  else send({ type: 'pause', reason: state.shown === false ? 'hidden' : view !== 'applet' ? 'home' : state.reason });
+}
+function tellStatus() { if (allowed('agent-status')) send({ type: 'status', status: { state: statusName(), ...context() } }); }
+function recordProgress(id, unit, count) {     // kept by the server: ~/.whileagent/stats.json
+  if (typeof unit !== 'string' || !/^[a-z][a-z ]{0,23}$/.test(unit) || !Number.isInteger(count) || count <= 0 || count > 1000) return;
+  control('/progress', JSON.stringify({ applet: id, unit, count })).catch(() => {});
+}
+addEventListener('message', (e) => {
+  if (e.source !== frame.contentWindow) return;          // only the applet on screen
+  const m = e.data, id = current;
+  if (!m || m.whileagent !== 1 || !id) return;
+  if (m.type === 'ready') {
+    send({ type: 'init', storage: allowed('storage') ? appletStorage(id) : {}, context: context() });
+    tellApplet(); tellStatus();
+  } else if (m.type === 'store:set' && allowed('storage') && typeof m.key === 'string' && m.key.length <= 100) {
+    try { const v = JSON.stringify(m.value); if (v !== undefined && v.length < 500000) keep(`whileagent:${id}:${m.key}`, v); } catch (err) { /* not serialisable */ }
+  } else if (m.type === 'progress') recordProgress(id, m.unit, m.count);
+  else if (m.type === 'copy') {
+    const ok = allowed('clipboard') && typeof m.text === 'string' && m.text.length <= 200000;
+    (ok ? copyText(m.text) : Promise.resolve(false)).then((done) => send({ type: 'copied', n: m.n, ok: done }));
+  } else if (m.type === 'escape') escapeOut();
+});
+
+const control = (path, body) => fetch(path, { method: 'POST', headers: { 'X-WhileAgent': '1' }, body });
+async function copyText(text) {      // the OS clipboard via the server (works in the native window), else the browser's
+  try { if ((await control('/clipboard', text)).status === 204) return true; } catch (e) { /* offline */ }
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) { return false; }
+}
+
+// ---------------------------------------------------------------- sound
+let AC = null;
+function chime(kind) {
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const notes = kind === 'input' ? [1318, 1318] : [784, 988, 1175, 1568];
+    notes.forEach((f, i) => {
+      const t = AC.currentTime + i * (kind === 'input' ? 0.3 : 0.1), o = AC.createOscillator(), g = AC.createGain();
+      o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      o.connect(g).connect(AC.destination); o.start(t); o.stop(t + 0.4);
+    });
+  } catch (e) { /* no audio */ }
+}
+addEventListener('pointerdown', () => { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); }, { once: true });
+
+// ---------------------------------------------------------------- render
+function render() {
+  const t = elapsed();
+  // worked long enough: open the game (once per work stretch, and only from the home page)
+  if (state.working && t >= state.delay && state.since !== autoFor && view === 'home' && state.shown !== false) {
+    autoFor = state.since;
+    const id = lastGame(); if (id) { openApplet(id, 'auto'); return; }
+  }
+  renderStrip(t);
+  if (view === 'home') renderHome(t);
+  if (view === 'today') renderTodayLive();
+  $('homeBadge').classList.toggle('on', (state.list || []).some((r) => r.state === 'input') && view !== 'home');
+}
+
+const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function renderStrip(t) {
+  const s = $('strip'), txt = $('stripText');
+  const working = (state.list || []).filter((r) => r.state === 'working');
+  s.className = state.working ? 'working' : state.reason === 'input' ? 'input' : state.reason === 'done' ? 'done' : '';
+  if (state.working) {
+    txt.innerHTML = state.count > 1
+      ? `<b>${state.count} agents working</b> · ${esc([...new Set(working.map((r) => r.project || nameOf(r.agent)))].join(', '))}`
+      : `<b>${esc(who())} is working</b>${state.project ? ' · ' + esc(state.project) : ''}`;
+    $('timer').textContent = clock(t);
+    $('fuse').style.width = view === 'applet' || state.since === autoFor ? '0' : `${Math.min(100, (t / Math.max(1, state.delay)) * 100)}%`;
+  } else {
+    const paused = state.snoozed_until && (state.snoozed_until + clockSkew) * 1000 > Date.now();
+    txt.innerHTML = state.reason === 'input' ? `<b>${esc(who())} needs you</b>${state.project ? ' · ' + esc(state.project) : ''}`
+      : state.reason === 'done' ? `<b>${esc(who())} is done</b>${state.project ? ' · ' + esc(state.project) : ''}`
+      : paused ? `Popups paused until ${new Date((state.snoozed_until + clockSkew) * 1000).toTimeString().slice(0, 5)}` : 'No agent running';
+    $('timer').textContent = state.reason === 'done' && lastDone ? ago(lastDone / 1000 - clockSkew) : '';
+    $('fuse').style.width = '0';
+  }
+}
+
+function renderHome(t) {
+  const title = $('heroTitle'), sub = $('heroSub');
+  document.body.classList.toggle('working', state.working);
+  const game = info(lastGame());
+  if (state.working) {
+    title.className = 'working';
+    title.textContent = `${who()} is working${state.project ? ' on ' + state.project : ''}`;
+    const left = Math.ceil(state.delay - t);
+    sub.textContent = state.since === autoFor ? 'Your game is waiting below.' : left > 0 ? `${game.name || 'Your game'} opens in ${left}s · Esc to skip` : 'Opening…';
+  } else if (state.reason === 'input') {
+    title.className = 'input'; title.textContent = `${who()} needs you`;
+    sub.textContent = 'Answer it where your agent runs. Your game waits.';
+  } else if (state.reason === 'done') {
+    title.className = 'done'; title.textContent = `${who()} is done`;
+    sub.textContent = `${lastDone ? ago(lastDone / 1000 - clockSkew) + ' · ' : ''}go check the result`;
+  } else {
+    title.className = ''; title.textContent = 'Ready when your agent is';
+    sub.textContent = `Your game opens after ${state.delay}s of agent work. Or start one now.`;
+  }
+  const c = $('continueCard');
+  c.hidden = !game.id;
+  if (game.id) {
+    c.querySelector('.ico').textContent = game.icon || '▪';
+    c.querySelector('.name').textContent = game.name;
+    c.querySelector('.desc').textContent = statFor(game) || game.description || '';
+    c.querySelector('.go').textContent = game.kind === 'learn' ? 'Study ▸' : 'Play ▸';
+  }
+  const d = draftText();
+  $('nextCard').hidden = !d || state.working;
+  if (d && $('nextText').textContent !== d.split('\n')[0]) $('nextText').textContent = d.split('\n')[0];
+  renderSessions();
+  const day = state.today || { waited: 0, progress: {} };
+  const waited = day.waited + (state.working ? t : 0);
+  const done = Object.entries(day.progress || {}).filter(([, n]) => n > 0).map(([u, n]) => plural(n, u));
+  $('todayLine').innerHTML = waited < 30 && !done.length ? ''
+    : `⏱ Today: <b>${minutes(waited)}</b> of agent time${done.length ? ' → ' + esc(done.join(' · ')) : ''}`;
+}
+$('continueCard').onclick = () => { const id = lastGame(); if (id) openApplet(id, 'user'); };
+
+const draftText = () => (saved('scratchpad', 'draft') || '').trim();
+$('nextCopy').onclick = async () => {
+  const ok = await copyText(draftText());
+  $('nextCopy').textContent = ok ? 'Copied ✓' : 'Copy failed';
+  setTimeout(() => ($('nextCopy').textContent = 'Copy'), 1500);
+};
+$('nextEdit').onclick = () => openApplet('scratchpad', 'user');
+
+function renderSessions() {
+  const order = { input: 0, working: 1, idle: 2 };
+  const rows = [...(state.list || [])].filter((r) => r.state !== 'idle' || r.since)
+    .sort((a, b) => order[a.state] - order[b.state] || b.last - a.last).slice(0, 5);
+  const show = rows.length > 1 || (rows.length === 1 && rows[0].state === 'input');
+  $('sessionsBox').hidden = !show;
+  if (!show) return;
+  $('sessions').replaceChildren(...rows.map((r) => {
+    const d = document.createElement('div');
+    d.className = `row ${r.state}`;
+    d.innerHTML = '<i class="d"></i><span class="who"></span><span class="what"></span>';
+    d.querySelector('.who').textContent = `${nameOf(r.agent)} · ${r.project || 'unknown project'}`;
+    d.querySelector('.what').textContent = r.state === 'working' ? `working ${clock(nowS() - (r.since || r.last))}` : r.state === 'input' ? 'needs you' : `done ${ago(r.last)}`;
+    return d;
+  }));
+}
+
+// ---------------------------------------------------------------- today
+let week = [];
+async function loadWeek() { try { week = (await (await fetch('/stats')).json()).week || []; } catch (e) { week = []; } renderWeek(); }
+function renderTodayLive() {
+  const day = state.today || { waited: 0, progress: {} };
+  $('bigNum').textContent = minutes(day.waited + (state.working ? elapsed() : 0));
+  const done = Object.entries(day.progress || {}).filter(([, n]) => n > 0);
+  $('chips').replaceChildren(...(done.length
+    ? done.map(([u, n]) => { const c = document.createElement('span'); c.className = 'chip'; c.innerHTML = `<b>${n}</b> `; c.append(u); return c; })
+    : [Object.assign(document.createElement('span'), { className: 'chip', textContent: 'Play or learn something during your next wait' })]));
+}
+function renderWeek() {
+  const max = Math.max(60, ...week.map((d) => d.waited));
+  const today = week.length ? week[week.length - 1].date : '';
+  $('chart').replaceChildren(...week.map((d) => {
+    const b = document.createElement('div');
+    b.className = 'bar' + (d.date === today ? ' today' : '');
+    const m = Math.round(d.waited / 60);
+    b.innerHTML = `<em>${m ? m + 'm' : ''}</em><i style="height:${Math.max(2, (d.waited / max) * 70)}px"></i><span>${new Date(d.date + 'T12:00').toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 2)}</span>`;
+    return b;
+  }));
+  const total = week.reduce((a, d) => a + d.waited, 0), units = {};
+  week.forEach((d) => Object.entries(d.progress || {}).forEach(([u, n]) => (units[u] = (units[u] || 0) + n)));
+  const parts = Object.entries(units).map(([u, n]) => plural(n, u));
+  $('weekLine').textContent = total ? `This week: ${minutes(total)} of agent time${parts.length ? ' → ' + parts.join(' · ') : ''}` : 'No agent time recorded this week yet.';
+  renderTodayLive();
+}
+
+// ---------------------------------------------------------------- settings
+async function loadSettings() {
+  const cfg = (await (await fetch('/health')).json()).config || {};
+  const f = $('settingsForm');
+  f.delay.value = cfg.delay; f.idle.value = cfg.idle; f.focus.checked = !!cfg.focus; f.menubar.checked = cfg.menubar !== false;
+  $('saveMsg').textContent = '';
+}
+$('settingsForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const r = await control('/config', JSON.stringify({ delay: +f.delay.value, idle: +f.idle.value, focus: f.focus.checked, menubar: f.menubar.checked }));
+  $('saveMsg').textContent = r.ok ? 'Saved ✓' : 'Could not save';
+};
+
+// ---------------------------------------------------------------- banners
+const toasts = new Map();   // session id -> element
+function toast(r, kind) {
+  dropToast(r.id);
+  chime(kind === 'input' ? 'input' : 'done');
+  if (view === 'home') return;                     // the home page already says it
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.innerHTML = '<span></span><button title="dismiss">✕</button>';
+  el.querySelector('span').textContent = kind === 'input'
+    ? `🔔 ${nameOf(r.agent)} needs you${r.project ? ' · ' + r.project : ''}`
+    : `✓ ${nameOf(r.agent)} is done${r.project ? ' · ' + r.project : ''}`;
+  el.querySelector('button').onclick = () => dropToast(r.id);
+  $('toasts').appendChild(el);
+  toasts.set(r.id, el);
+  while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
+  if (kind === 'done') setTimeout(() => { if (toasts.get(r.id) === el) dropToast(r.id); }, 6000);
+}
+function dropToast(id) { toasts.get(id)?.remove(); toasts.delete(id); }
+function diffSessions(prev, next) {
+  if (!prev.list) return;
+  if (!next.working) { toasts.forEach((_, id) => id !== '__agent' && dropToast(id)); return; }
+  const before = new Map((prev.list || []).map((r) => [r.id, r.state]));
+  for (const r of next.list || []) {
+    const was = before.get(r.id);
+    if (r.state === 'input' && was !== 'input') toast(r, 'input');
+    else if (r.state === 'idle' && (was === 'working' || was === 'input')) toast(r, 'done');
+    else if (r.state === 'working' && toasts.has(r.id)) dropToast(r.id);
+  }
+}
+
+// ---------------------------------------------------------------- live state
+function handleCommand(c) {
+  if (c.cmd === 'open') openApplet(c.applet, 'user');
+  if (c.cmd === 'settings') go('settings');
+}
+function connect() {
+  const es = new EventSource('/state');
+  es.onmessage = (m) => {
+    const s = JSON.parse(m.data);
+    if (s.type === 'command') return handleCommand(s);
+    clockSkew = Date.now() / 1000 - s.now;
+    const prev = state; state = s;
+    diffSessions(prev, s);
+    if (prev.working && !s.working) {
+      if (s.reason === 'done') lastDone = Date.now();
+      if (view === 'applet') {
+        // Were you using it? Then keep your game on screen and just tell you; otherwise go home.
+        const engaged = info().kind === 'tool' || openedBy === 'user' || document.hasFocus();
+        if (engaged && (s.reason === 'done' || s.reason === 'input')) toast({ id: '__agent', agent: s.agent, project: s.project }, s.reason);
+        else go('home');
+      } else if (s.reason === 'done' || s.reason === 'input') chime(s.reason);
+    }
+    if (s.working && !prev.working) dropToast('__agent');
+    updatePlay();
+    render();
+    tellStatus();
+  };
+}
+setInterval(render, 500);
+loadSaved().then(loadApplets).then(() => { renderView(); connect(); });
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "Flashcards",
+  "icon": "🃏",
+  "kind": "learn",
+  "description": "Learn a few cards every time Claude works. Spanish and git decks included.",
+  "entry": "index.html",
+  "permissions": [
+    "storage"
+  ]
+}

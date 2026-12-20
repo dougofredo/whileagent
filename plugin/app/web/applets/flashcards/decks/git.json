@@ -1,0 +1,108 @@
+{
+ "name": "Git commands",
+ "icon": "🌿",
+ "front": "Task",
+ "back": "Command",
+ "cards": [
+  {
+   "q": "undo the last commit but keep the changes",
+   "a": "git reset --soft HEAD~1"
+  },
+  {
+   "q": "see what changed but isn't staged",
+   "a": "git diff"
+  },
+  {
+   "q": "see what is staged",
+   "a": "git diff --staged"
+  },
+  {
+   "q": "unstage a file",
+   "a": "git restore --staged <file>"
+  },
+  {
+   "q": "discard local changes to a file",
+   "a": "git restore <file>"
+  },
+  {
+   "q": "create a branch and switch to it",
+   "a": "git switch -c <name>"
+  },
+  {
+   "q": "switch to an existing branch",
+   "a": "git switch <name>"
+  },
+  {
+   "q": "list branches, newest activity last",
+   "a": "git branch --sort=committerdate"
+  },
+  {
+   "q": "change the last commit message",
+   "a": "git commit --amend"
+  },
+  {
+   "q": "add forgotten changes to the last commit",
+   "a": "git commit --amend --no-edit"
+  },
+  {
+   "q": "save work in progress without committing",
+   "a": "git stash"
+  },
+  {
+   "q": "bring back the last stash",
+   "a": "git stash pop"
+  },
+  {
+   "q": "show a compact history graph",
+   "a": "git log --oneline --graph"
+  },
+  {
+   "q": "who last changed each line of a file",
+   "a": "git blame <file>"
+  },
+  {
+   "q": "fetch and rebase onto the remote branch",
+   "a": "git pull --rebase"
+  },
+  {
+   "q": "copy one commit onto the current branch",
+   "a": "git cherry-pick <sha>"
+  },
+  {
+   "q": "undo a pushed commit with a new commit",
+   "a": "git revert <sha>"
+  },
+  {
+   "q": "find the commit that introduced a bug",
+   "a": "git bisect start"
+  },
+  {
+   "q": "recover a commit you 'lost'",
+   "a": "git reflog"
+  },
+  {
+   "q": "delete a local branch",
+   "a": "git branch -d <name>"
+  },
+  {
+   "q": "push a new branch and track it",
+   "a": "git push -u origin <name>"
+  },
+  {
+   "q": "see which remote URLs are set",
+   "a": "git remote -v"
+  },
+  {
+   "q": "search the code for a string",
+   "a": "git grep <text>"
+  },
+  {
+   "q": "show the changes in one commit",
+   "a": "git show <sha>"
+  },
+  {
+   "q": "work on two branches at once",
+   "a": "git worktree add <path> <branch>"
+  }
+ ]
+}

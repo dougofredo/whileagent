@@ -1,0 +1,14 @@
+{
+  "name": "whileagent",
+  "owner": {
+    "name": "whileagent"
+  },
+  "plugins": [
+    {
+      "name": "whileagent",
+      "source": "./plugin",
+      "description": "A popup with a quick game or flashcards while Claude works."
+    }
+  ],
+  "description": "WhileAgent: games and flashcards while Claude Code works."
+}

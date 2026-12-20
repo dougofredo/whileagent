@@ -1,0 +1,10 @@
+{
+  "name": "Runner",
+  "icon": "🦊",
+  "kind": "game",
+  "description": "Jump the rocks, dodge the birds. One hit and you restart.",
+  "entry": "index.html",
+  "permissions": [
+    "storage"
+  ]
+}

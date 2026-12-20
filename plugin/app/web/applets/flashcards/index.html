@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flashcards</title>
+<style>
+  :root { --bg:#14141f; --panel:#1f2033; --line:#34365a; --text:#e9e6ff; --dim:#8d8bb3; --ok:#7dff8a; --bad:#ff7a7a; --gold:#ffd54a; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); overflow:hidden;
+    font:14px/1.4 ui-monospace, "SF Mono", Menlo, monospace; }
+  body { display:flex; flex-direction:column; padding:10px 14px; gap:10px; }
+  #top { display:flex; gap:10px; align-items:center; }
+  select, button { font:inherit; color:var(--text); background:#2a2c48; border:2px solid var(--line); padding:3px 8px; cursor:pointer; }
+  #stats { flex:1; text-align:right; color:var(--dim); font-size:12px; }
+  #bar { height:6px; background:var(--panel); border:1px solid var(--line); }
+  #fill { height:100%; width:0; background:var(--ok); transition:width .3s; }
+  #card { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center;
+    background:var(--panel); border:2px solid var(--line); padding:16px; cursor:pointer; user-select:none; }
+  #side { color:var(--dim); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
+  #q { font-size:24px; }
+  #a { font-size:20px; color:var(--gold); min-height:1.4em; }
+  #a.hidden { visibility:hidden; }
+  #tag { font-size:12px; color:var(--dim); }
+  #btns { display:flex; gap:10px; justify-content:center; }
+  #btns button { min-width:130px; padding:6px 10px; }
+  #again { border-color:var(--bad); } #good { border-color:var(--ok); }
+  #paused { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(12,12,22,.6); color:var(--dim); }
+  body.paused #paused { display:flex; }
+</style>
+</head>
+<body>
+  <div id="top">
+    <select id="deck" title="Deck"></select>
+    <button id="flip" title="Swap question and answer sides">⇄</button>
+    <span id="stats"></span>
+  </div>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="card" title="click or press space to reveal">
+    <div id="side"></div>
+    <div id="q">…</div>
+    <div id="a" class="hidden"></div>
+    <div id="tag"></div>
+  </div>
+  <div id="btns">
+    <button id="again">✗ again <small>(1 / ←)</small></button>
+    <button id="good">✓ got it <small>(2 / →)</small></button>
+  </div>
+  <div id="paused">paused while Claude is idle</div>
+<script src="/shell/sdk.js"></script>
+<script src="cards.js"></script>
+</body>
+</html>

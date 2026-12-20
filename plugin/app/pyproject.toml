@@ -1,0 +1,16 @@
+[project]
+name = "whileagent"
+version = "0.1.0"
+description = "A quick game or flashcards in a popup while Claude Code works"
+requires-python = ">=3.11"
+dependencies = ["pywebview>=6.2"]
+
+[project.scripts]
+whileagent = "whileagent:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["whileagent.py", "menubar.py"]

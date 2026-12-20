@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Next prompt</title>
+<style>
+  :root { --bg:#14141f; --panel:#1f2033; --line:#34365a; --text:#e9e6ff; --dim:#8d8bb3; --ok:#7dff8a; --accent:#ff9f4a; --work:#9fd3ff; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:13px/1.45 ui-monospace, "SF Mono", Menlo, monospace; }
+  body { display:flex; flex-direction:column; gap:6px; padding:8px 10px; }
+  #head { display:flex; align-items:baseline; gap:8px; }
+  #head b { color:var(--accent); }
+  #ctx { color:var(--dim); flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #ctx.working { color:var(--work); } #ctx.done { color:var(--ok); }
+  textarea { flex:1 1 45%; min-height:70px; resize:none; width:100%; padding:8px; color:var(--text); background:var(--panel);
+             border:2px solid var(--line); font:inherit; outline:none; }
+  textarea:focus { border-color:var(--accent); }
+  #actions { display:flex; gap:6px; align-items:center; }
+  #actions .hint { flex:1; color:var(--dim); font-size:11px; }
+  button { font:inherit; color:var(--text); background:#2a2c48; border:2px solid var(--line); padding:3px 10px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.primary { border-color:var(--accent); }
+  #list { flex:1 1 40%; overflow:auto; display:flex; flex-direction:column; gap:4px; }
+  .note { display:flex; gap:6px; align-items:flex-start; padding:4px 6px; background:rgba(31,32,51,.7); border:1px solid var(--line); }
+  .note .txt { flex:1; white-space:pre-wrap; word-break:break-word; max-height:3.9em; overflow:hidden; cursor:pointer; }
+  .note .meta { color:var(--dim); font-size:10px; white-space:nowrap; }
+  .note button { padding:0 6px; font-size:11px; }
+  .note.other { opacity:.6; }
+  #empty { color:var(--dim); font-size:11px; text-align:center; padding:6px; }
+</style>
+</head>
+<body>
+  <div id="head"><b>📝 next prompt</b><span id="ctx"></span></div>
+  <textarea id="draft" placeholder="What will you ask your agent next? Write it here while it works…" spellcheck="true"></textarea>
+  <div id="actions">
+    <span class="hint">⌘↵ save to list · Esc back</span>
+    <button id="save">save</button>
+    <button id="copy" class="primary">copy</button>
+  </div>
+  <div id="list"></div>
+<script src="/shell/sdk.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const MAX_NOTES = 50;
+let notes = [], project = '', agent = '';
+
+const ago = (t) => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`; };
+const NAMES = { claude: 'Claude', cursor: 'Cursor', codex: 'Codex', copilot: 'Copilot', droid: 'Droid', antigravity: 'Antigravity' };
+
+function flash(btn, text) { const old = btn.dataset.label || btn.textContent; btn.dataset.label = old; btn.textContent = text; setTimeout(() => (btn.textContent = old), 1400); }
+async function copy(text, btn) { flash(btn, (await WhileAgent.copy(text)) ? 'copied ✓' : 'copy failed'); }
+
+function render() {
+  // notes for this project first, others after (dimmed)
+  const mine = notes.filter((n) => !project || n.project === project), rest = notes.filter((n) => project && n.project !== project);
+  const rows = [...mine, ...rest].map((n) => {
+    const d = document.createElement('div');
+    d.className = 'note' + (project && n.project !== project ? ' other' : '');
+    d.innerHTML = '<span class="txt" title="click to copy"></span><span class="meta"></span><button title="copy">copy</button><button title="move back to the draft">↑</button><button title="delete">✕</button>';
+    d.querySelector('.txt').textContent = n.text;
+    d.querySelector('.meta').textContent = `${n.project ? n.project + ' · ' : ''}${ago(n.t)}`;
+    const [bCopy, bUp, bDel] = d.querySelectorAll('button');
+    d.querySelector('.txt').onclick = () => copy(n.text, bCopy);
+    bCopy.onclick = () => copy(n.text, bCopy);
+    bUp.onclick = () => { if ($('draft').value.trim()) saveDraft(); $('draft').value = n.text; remove(n); persistDraft(); $('draft').focus(); };
+    bDel.onclick = () => remove(n);
+    return d;
+  });
+  if (!rows.length) { const e = document.createElement('div'); e.id = 'empty'; e.textContent = 'Saved prompts show up here.'; rows.push(e); }
+  $('list').replaceChildren(...rows);
+}
+function remove(n) { notes = notes.filter((x) => x !== n); WhileAgent.store.set('notes', notes); render(); }
+
+let draftTimer = null;
+function persistDraft() { clearTimeout(draftTimer); draftTimer = setTimeout(() => WhileAgent.store.set('draft', $('draft').value), 250); }
+function saveDraft() {
+  const text = $('draft').value.trim();
+  if (!text) return;
+  notes.unshift({ text, project, agent, t: Date.now() });
+  notes = notes.slice(0, MAX_NOTES);
+  WhileAgent.store.set('notes', notes);
+  WhileAgent.reportProgress('prompts', 1);
+  $('draft').value = ''; persistDraft(); render();
+}
+
+function showContext(s) {
+  if (s.project) project = s.project;
+  if (s.agent) agent = s.agent;
+  const who = NAMES[agent] || agent || 'your agent';
+  const el = $('ctx');
+  el.className = s.state === 'working' ? 'working' : s.state === 'done' ? 'done' : '';
+  el.textContent = s.state === 'working' ? `for ${project || 'this project'} · ${who} is working`
+    : s.state === 'done' ? `✓ ${who} is done: copy and paste it` : s.state === 'input' ? `🔔 ${who} needs you` : (project ? `for ${project}` : '');
+}
+
+$('draft').addEventListener('input', persistDraft);
+$('draft').addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); saveDraft(); }
+});
+$('save').onclick = saveDraft;
+$('copy').onclick = () => copy($('draft').value.trim() || notes[0]?.text || '', $('copy'));
+
+WhileAgent.ready(() => {
+  notes = WhileAgent.store.get('notes', []);
+  $('draft').value = WhileAgent.store.get('draft', '');
+  render();
+  showContext({ state: '', ...WhileAgent.context });
+  $('draft').focus();
+});
+WhileAgent.onPlay(() => setTimeout(() => $('draft').focus(), 50));
+WhileAgent.onAgentStatus(showContext);
+setInterval(render, 60000);   // refresh the "5m ago" labels
+</script>
+</body>
+</html>

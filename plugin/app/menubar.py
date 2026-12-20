@@ -1,0 +1,189 @@
+"""WhileAgent's menu-bar icon (macOS): agent status at a glance and a small menu.
+
+    ⏳            nothing running
+    ⏳ 0:42       an agent is working (⏳ 2 · 0:42 when several are)
+    🔔           an agent needs you
+    ✓            just finished (for a minute)
+
+Uses PyObjC, which comes with pywebview on macOS. Must be started after the Cocoa app is running
+(from webview.start's callback); does nothing on other systems.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+import time
+import webbrowser
+
+NAMES = {"claude": "Claude", "cursor": "Cursor", "codex": "Codex", "copilot": "Copilot",
+         "droid": "Droid", "antigravity": "Antigravity"}
+DONE_SHOWN_FOR = 60   # seconds the ✓ stays in the menu bar
+
+
+def _clock(s: float) -> str:
+    s = max(0, int(s))
+    return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
+
+
+def _name(agent: str) -> str:
+    return NAMES.get(agent, agent.capitalize() if agent else "Agent")
+
+
+class MenuBar:
+    def __init__(self, state, ctl, url: str):
+        self.state, self.ctl, self.url = state, ctl, url
+        self.item = None
+        self.target = None
+        self.actions: dict[int, callable] = {}
+        self.done_at = 0.0
+        self.last_menu_key = None
+
+    # ------------------------------------------------------------------ start
+    def start(self) -> bool:
+        try:
+            from AppKit import NSObject  # noqa: F401
+            from PyObjCTools import AppHelper
+        except Exception:
+            return False
+        AppHelper.callAfter(self._create)
+        threading.Thread(target=self._loop, daemon=True).start()
+        return True
+
+    def _create(self):
+        from AppKit import NSMenu, NSObject, NSStatusBar, NSVariableStatusItemLength
+        import objc
+
+        bar = self
+
+        class WhileAgentMenuTarget(NSObject):          # receives menu clicks (main thread)
+            @objc.python_method
+            def run(self, tag):
+                fn = bar.actions.get(tag)
+                if fn:
+                    threading.Thread(target=fn, daemon=True).start()
+
+            def act_(self, sender):
+                self.run(sender.tag())
+
+        self.target = WhileAgentMenuTarget.alloc().init()
+        self.item = NSStatusBar.systemStatusBar().statusItemWithLength_(NSVariableStatusItemLength)
+        self.item.button().setTitle_("⏳")
+        self.item.button().setToolTip_("WhileAgent")
+        menu = NSMenu.alloc().init()
+        menu.setAutoenablesItems_(False)
+        self.item.setMenu_(menu)
+        self._update()
+
+    # ------------------------------------------------------------------ refresh
+    def _loop(self):
+        from PyObjCTools import AppHelper
+        while True:
+            time.sleep(1)
+            if self.item is not None:
+                AppHelper.callAfter(self._update)
+
+    def _snapshot(self) -> dict:
+        with self.state.lock:
+            return self.state.snapshot()
+
+    def _title(self, s: dict) -> str:
+        now = time.time()
+        working = s["working"]
+        if not working and s["reason"] == "done" and s["list"]:
+            self.done_at = max(r["last"] for r in s["list"])   # when the last session finished
+        if working:
+            t = _clock(now - (s["since"] or now))
+            return f"⏳ {s['count']} · {t}" if s["count"] > 1 else f"⏳ {t}"
+        if any(r["state"] == "input" for r in s["list"]):
+            return "🔔"
+        if now - self.done_at < DONE_SHOWN_FOR:
+            return "✓"
+        return "⏳"
+
+    def _update(self):
+        s = self._snapshot()
+        title = self._title(s)
+        button = self.item.button()
+        if button.title() != title:
+            button.setTitle_(title)
+        # rebuild the menu only when what it shows changes (minutes, not seconds)
+        rows = []
+        order = {"input": 0, "working": 1, "idle": 2}
+        for r in sorted(s["list"], key=lambda r: (order.get(r["state"], 3), -r["last"]))[:6]:
+            if r["state"] == "idle" and not r.get("since"):
+                continue
+            who = f"{_name(r['agent'])} · {r['project'] or 'unknown project'}"
+            if r["state"] == "working":
+                rows.append(f"●  {who} · working {int((time.time() - (r.get('since') or r['last'])) // 60)} min")
+            elif r["state"] == "input":
+                rows.append(f"🔔  {who} · needs you")
+            else:
+                rows.append(f"✓  {who} · done {int((time.time() - r['last']) // 60)} min ago")
+        snoozed = self.ctl.snoozed
+        today = self._today_line(s)
+        key = (tuple(rows), snoozed, int(self.ctl.snooze_until // 60), today)
+        if key != self.last_menu_key:
+            self.last_menu_key = key
+            self._build_menu(rows, snoozed, today)
+
+    @staticmethod
+    def _today_line(s: dict) -> str:
+        d = s.get("today") or {}
+        waited = d.get("waited", 0) + ((time.time() - s["since"]) if s["working"] and s["since"] else 0)
+        if waited < 60 and not d.get("progress"):
+            return ""
+        m = int(waited // 60)
+        line = f"Today: {m // 60} h {m % 60} min of agent time" if m >= 60 else f"Today: {m} min of agent time"
+        done = [f"{n} {u[:-1] if n == 1 and u.endswith('s') else u}" for u, n in (d.get("progress") or {}).items() if n]
+        return line + (" → " + " · ".join(done) if done else "")
+
+    def _build_menu(self, rows: list[str], snoozed: bool, today: str = ""):
+        from AppKit import NSMenuItem
+
+        menu = self.item.menu()
+        menu.removeAllItems()
+        self.actions = {}
+
+        def add(title, fn=None):
+            it = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(title, "act:" if fn else None, "")
+            if fn:
+                tag = len(self.actions) + 1
+                self.actions[tag] = fn
+                it.setTag_(tag)
+                it.setTarget_(self.target)
+            else:
+                it.setEnabled_(False)
+            menu.addItem_(it)
+
+        for r in rows or ["No agent activity yet"]:
+            add(r)
+        if today:
+            menu.addItem_(NSMenuItem.separatorItem())
+            add(today)
+        menu.addItem_(NSMenuItem.separatorItem())
+        add("Open WhileAgent", lambda: self.ctl.show(force_focus=True))
+        add("Next prompt…", self._next_prompt)
+        add("Open in browser", lambda: webbrowser.open(self.url))
+        menu.addItem_(NSMenuItem.separatorItem())
+        if snoozed:
+            until = time.strftime("%H:%M", time.localtime(self.ctl.snooze_until))
+            add(f"Popups paused until {until} · resume", lambda: self.ctl.snooze(0))
+        else:
+            add("Don't pop up for 1 hour", lambda: self.ctl.snooze(60))
+        add("Settings…", self._settings)
+        add("Quit WhileAgent", lambda: os._exit(0))
+
+    # ------------------------------------------------------------------ actions
+    def _next_prompt(self):
+        self.ctl.show(force_focus=True)
+        self.state.command("open", applet="scratchpad")
+
+    def _settings(self):
+        self.ctl.show(force_focus=True)
+        self.state.command("settings")
+
+
+def start(state, ctl, url: str) -> MenuBar | None:
+    bar = MenuBar(state, ctl, url)
+    return bar if bar.start() else None
