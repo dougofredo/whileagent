@@ -1,7 +1,7 @@
 #!/bin/sh
 # WhileAgent uninstaller: removes WhileAgent from every agent and from this computer.
 #
-#   curl -fsSL https://raw.githubusercontent.com/dougofredo/whileagent/main/uninstall.sh | sh
+#   curl -fsSL https://whileagent.app/uninstall.sh | sh
 #   sh uninstall.sh                   # from a clone
 #   sh uninstall.sh --purge           # also delete your settings and game progress
 #

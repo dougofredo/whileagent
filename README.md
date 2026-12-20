@@ -13,7 +13,7 @@ never pop up), stays on top without stealing your typing, and hides when the age
 One line. It finds Claude Code, Cursor, Codex, Copilot CLI, Factory Droid and Antigravity on your machine and connects each one:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/dougofredo/whileagent/main/install.sh | sh
+curl -fsSL https://whileagent.app/install.sh | sh
 ```
 
 - **Claude Code**: installed as a plugin.
@@ -78,7 +78,7 @@ whileagent uninstall
 
 That removes WhileAgent from every agent and from this computer. Other ways to do the same:
 `/whileagent:uninstall` inside Claude Code, `sh uninstall.sh` from a clone, or (if the `whileagent` command is gone)
-`curl -fsSL https://raw.githubusercontent.com/dougofredo/whileagent/main/uninstall.sh | sh`.
+`curl -fsSL https://whileagent.app/uninstall.sh | sh`.
 
 It stops the app, removes the Claude Code plugin and the `whileagent` command, and takes WhileAgent's entries out of each agent's hooks file
 without touching anything else:

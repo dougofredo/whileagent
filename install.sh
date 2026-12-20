@@ -1,12 +1,12 @@
 #!/bin/sh
 # WhileAgent installer: finds your coding agents and connects each one.
 #
-#   curl -fsSL https://raw.githubusercontent.com/dougofredo/whileagent/main/install.sh | sh
+#   curl -fsSL https://whileagent.app/install.sh | sh
 #   sh install.sh                     # from a clone
 #   sh install.sh cursor codex        # only these agents (claude cursor codex copilot droid antigravity)
 #
 # To remove it: uninstall.sh (same place), e.g.
-#   curl -fsSL https://raw.githubusercontent.com/dougofredo/whileagent/main/uninstall.sh | sh
+#   curl -fsSL https://whileagent.app/uninstall.sh | sh
 #
 # Claude Code  -> installed as a Claude Code plugin (claude plugin install)
 # Cursor       -> entries added to ~/.cursor/hooks.json (yours are kept, backup saved)
