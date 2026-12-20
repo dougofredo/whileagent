@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Word ladder</title>
+<style>
+  :root { --bg:#14141f; --panel:#1d1e2e; --panel2:#24253a; --line:#2c2e47; --line2:#3a3d5e; --text:#ecebff; --dim:#8f8db0; --faint:#5d5b7c;
+          --sand:#ffb43c; --sand2:#ffd54a; --ok:#7dffa0; --bad:#ff7a7a; --work:#6fd3ff;
+          --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, system-ui, sans-serif;
+          --mono: ui-monospace, "SF Mono", Menlo, monospace; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text); font:13px/1.4 var(--ui); user-select:none; -webkit-user-select:none; }
+  body { display:flex; gap:18px; padding:10px 14px; }
+
+  #board { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:0; }
+  #ladder { display:flex; flex-direction:column; align-items:center; gap:4px; max-height:calc(100vh - 20px); overflow-y:auto; padding:2px 8px; scrollbar-width:none; }
+  .word { display:flex; gap:4px; position:relative; }
+  .word .n { position:absolute; right:calc(100% + 8px); top:50%; transform:translateY(-50%); font:500 10px var(--mono); color:var(--faint); }
+  .t { width:var(--tile, 34px); height:var(--tile, 34px); display:grid; place-items:center; font:700 calc(var(--tile, 34px) * .5) var(--mono); text-transform:uppercase;
+       background:var(--panel); border:1px solid var(--line2); border-radius:6px; color:var(--text); }
+  .t.hit { color:var(--sand2); }                       /* already the target's letter */
+  .t.changed { background:#2b2c45; border-color:#55588a; }
+  .word.start .t { background:#202136; }
+  .word.target .t { border:2px solid var(--sand); color:var(--sand2); background:#2a2416; }
+  .word.input .t { border-style:dashed; border-color:#55588a; background:transparent; }
+  .word.input .t.cur { border-color:var(--sand); border-style:solid; }
+  .word.ghost .t { color:var(--faint); border-style:dotted; background:transparent; }
+  .gap { color:var(--faint); font-size:11px; letter-spacing:.2em; padding:1px 0; }
+  .word.shake { animation:shake .3s; }
+  @keyframes shake { 25% { transform:translateX(-5px) } 75% { transform:translateX(5px) } }
+  #board.won .word:not(.target) .t { border-color:#4b7a5a; }
+  #board.won .word.target .t { border-color:var(--ok); color:var(--ok); background:#16261c; }
+  @media (prefers-reduced-motion: reduce) { .word.shake { animation:none; } }
+
+  #side { width:200px; flex:none; display:flex; flex-direction:column; gap:9px; justify-content:center; }
+  h1 { margin:0; font-size:15px; font-weight:650; }
+  .seg { display:flex; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:2px; }
+  .seg button { flex:1; border:0; background:transparent; color:var(--dim); font:600 11.5px var(--ui); padding:5px 0; border-radius:6px; cursor:pointer; }
+  .seg button.on { background:#2b2c45; color:var(--text); }
+  #par { display:flex; gap:6px; }
+  #par div { flex:1; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 4px; text-align:center; }
+  #par b { display:block; font:700 18px var(--mono); color:var(--sand); }
+  #par span { font-size:10px; color:var(--faint); text-transform:uppercase; letter-spacing:.06em; }
+  #msg { min-height:36px; font-size:12.5px; color:var(--dim); }
+  #msg.ok { color:var(--ok); } #msg.bad { color:var(--bad); }
+  .row { display:flex; gap:6px; }
+  .btn { flex:1; font:600 12px var(--ui); padding:6px 0; border-radius:999px; border:1px solid var(--line2); background:var(--panel2); color:var(--text); cursor:pointer; }
+  .btn:hover { border-color:var(--sand); }
+  .btn.primary { background:var(--sand); border-color:var(--sand); color:#1a1408; }
+  #stats { font-size:11.5px; color:var(--dim); }
+  #stats b { color:var(--text); font-family:var(--mono); }
+  #keys { font-size:10.5px; color:var(--faint); }
+  #typer { position:absolute; opacity:0; pointer-events:none; width:1px; height:1px; }
+</style>
+</head>
+<body>
+  <div id="board"><div id="ladder"></div></div>
+  <div id="side">
+    <h1>Word ladder</h1>
+    <div class="seg" id="lens"><button data-len="3">3 letters</button><button data-len="4">4</button><button data-len="5">5</button></div>
+    <div id="par"><div><b id="pSteps">0</b><span>steps</span></div><div><b id="pPar">0</b><span>par</span></div></div>
+    <div id="msg"></div>
+    <div class="row"><button class="btn" id="hint" title="H (or ?)">Hint</button><button class="btn" id="undo" title="⌫ on an empty row">Undo</button></div>
+    <div class="row"><button class="btn" id="give">Show me</button><button class="btn" id="next" title="Enter when done">New</button></div>
+    <div id="stats"></div>
+    <div id="keys">Type a word, Enter · ⌫ undo · ? hint</div>
+  </div>
+  <input id="typer" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="your next word">
+<script src="/shell/sdk.js"></script>
+<script src="words.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------- word graph
+const dict = {}, common = {}, graphs = {};
+for (const k of ['3', '4', '5']) { dict[k] = new Set(DICT[k].split(' ')); common[k] = COMMON[k].split(' '); }
+function graph(len, which) {                    // neighbours: words one letter apart, from wildcard buckets
+  const key = len + which;
+  if (graphs[key]) return graphs[key];
+  const words = which === 'common' ? common[len] : [...dict[len]];
+  const buckets = new Map();
+  for (const w of words) for (let i = 0; i < w.length; i++) {
+    const b = w.slice(0, i) + '_' + w.slice(i + 1);
+    if (!buckets.has(b)) buckets.set(b, []);
+    buckets.get(b).push(w);
+  }
+  const nb = (w) => {
+    const out = new Set();
+    for (let i = 0; i < w.length; i++) for (const x of buckets.get(w.slice(0, i) + '_' + w.slice(i + 1)) || []) if (x !== w) out.add(x);
+    return out;
+  };
+  return (graphs[key] = { words, nb });
+}
+function path(len, from, to, which) {           // shortest ladder, or null
+  const g = graph(len, which), prev = new Map([[from, null]]);
+  let q = [from];
+  while (q.length) {
+    const nq = [];
+    for (const w of q) for (const x of g.nb(w)) {
+      if (prev.has(x)) continue;
+      prev.set(x, w);
+      if (x === to) { const p = [x]; let c = w; while (c) { p.unshift(c); c = prev.get(c); } return p; }
+      nq.push(x);
+    }
+    q = nq;
+  }
+  return null;
+}
+const oneApart = (a, b) => a.length === b.length && [...a].filter((ch, i) => ch !== b[i]).length === 1;
+
+// ---------------------------------------------------------------- state
+let len = '4', P = null, typed = '', stats = { solved: 0, perfect: 0, streak: 0, best: 0 }, recent = [];
+
+function newPuzzle(l = len) {
+  len = String(l);
+  const g = graph(len, 'common');
+  for (let tries = 0; tries < 300; tries++) {
+    const start = g.words[Math.floor(Math.random() * g.words.length)];
+    if (recent.includes(start)) continue;
+    const dist = new Map([[start, 0]]); let q = [start];
+    while (q.length) { const nq = []; for (const w of q) for (const x of g.nb(w)) if (!dist.has(x)) { dist.set(x, dist.get(w) + 1); nq.push(x); } q = nq; }
+    const far = [...dist].filter(([, d]) => d >= 3 && d <= (len === '5' ? 5 : 6));
+    if (!far.length) continue;
+    // prefer 4-5 step ladders, they're the satisfying ones
+    const sweet = far.filter(([, d]) => d >= 4 && d <= 5);
+    const [target, par] = (sweet.length ? sweet : far)[Math.floor(Math.random() * (sweet.length ? sweet : far).length)];
+    recent = [start, target, ...recent].slice(0, 30);
+    P = { len, start, target, par, steps: [start], hints: 0, done: false, gaveUp: false, shown: [] };
+    typed = ''; say(`Get from ${start.toUpperCase()} to ${target.toUpperCase()}.`);
+    render(); save();
+    return;
+  }
+}
+
+function submit() {
+  if (!P || P.done) return;
+  const w = typed.toLowerCase(), last = P.steps[P.steps.length - 1];
+  if (w.length !== +P.len) return bad(`Type ${P.len} letters.`);
+  if (!oneApart(w, last)) return bad(w === last ? 'Change one letter.' : 'Change exactly one letter.');
+  if (!dict[P.len].has(w)) return bad(`${w.toUpperCase()} isn't in the word list.`);
+  if (P.steps.includes(w)) return bad('Already on your ladder.');
+  P.steps.push(w); typed = ''; P.shown = [];
+  if (w === P.target) return win();
+  const left = path(P.len, w, P.target, 'common') || path(P.len, w, P.target, 'all');
+  say(left ? `${left.length - 1} more at best.` : 'Hmm, no way to the target from here. Undo?', left ? '' : 'bad');
+  render(); save();
+}
+
+function win() {
+  P.done = true;
+  const moves = P.steps.length - 1;
+  stats.solved++;
+  const perfect = moves <= P.par && !P.hints;
+  if (perfect) { stats.perfect++; stats.streak++; stats.best = Math.max(stats.best, stats.streak); } else stats.streak = 0;
+  WhileAgent.store.set('stats', stats);
+  WhileAgent.reportProgress('ladders', 1);
+  say(moves < P.par ? `Under par: ${moves} steps! New puzzle: Enter.` : moves === P.par ? `Par! ${moves} steps${P.hints ? ' (with a hint)' : ''}. New puzzle: Enter.`
+    : `Done in ${moves} (par ${P.par}). New puzzle: Enter.`, 'ok');
+  render(); save();
+}
+
+function hint() {
+  if (!P || P.done) return;
+  const last = P.steps[P.steps.length - 1];
+  const p = path(P.len, last, P.target, 'common') || path(P.len, last, P.target, 'all');
+  if (!p) { say('No way forward from here. Undo a step.', 'bad'); return; }
+  P.hints++;
+  typed = p[1].toUpperCase();
+  say(`Try ${typed}, then Enter.`);
+  render(); save();
+}
+
+function giveUp() {
+  if (!P || P.done) return;
+  const last = P.steps[P.steps.length - 1];
+  P.shown = (path(P.len, last, P.target, 'common') || path(P.len, last, P.target, 'all') || []).slice(1);
+  P.done = true; P.gaveUp = true; stats.streak = 0;
+  WhileAgent.store.set('stats', stats);
+  say('One way to finish it. New puzzle: Enter.');
+  render(); save();
+}
+
+function undo() {
+  if (!P || P.done || P.steps.length < 2) return;
+  P.steps.pop(); typed = '';
+  say('Step taken back.'); render(); save();
+}
+
+function bad(t) {
+  say(t, 'bad');
+  const row = document.querySelector('.word.input');
+  if (row) { row.classList.remove('shake'); void row.offsetWidth; row.classList.add('shake'); }
+  const was = typed;
+  setTimeout(() => { if (typed === was && P && !P.done) { typed = ''; render(); } }, 400);   // clear it so you can type again
+}
+function say(t, kind = '') { $('msg').textContent = t; $('msg').className = kind; }
+
+// ---------------------------------------------------------------- render
+function tiles(word, cls, prev, number) {
+  const row = document.createElement('div');
+  row.className = 'word ' + cls;
+  if (number !== undefined) row.insertAdjacentHTML('beforeend', `<span class="n">${number}</span>`);
+  for (let i = 0; i < +P.len; i++) {
+    const t = document.createElement('div');
+    const ch = word[i] || '';
+    t.className = 't' + (ch && ch.toLowerCase() === P.target[i] && cls !== 'target' ? ' hit' : '') + (prev && ch && ch.toLowerCase() !== prev[i] ? ' changed' : '')
+      + (cls === 'input' && i === Math.min(word.length, +P.len - 1) ? ' cur' : '');
+    t.textContent = ch;
+    row.appendChild(t);
+  }
+  return row;
+}
+function render() {
+  if (!P) return;
+  const ladder = $('ladder'), items = [];
+  const rows = P.steps.length + (P.done ? P.shown.length : 1) + 1;
+  const tile = Math.max(22, Math.min(38, Math.floor((innerHeight - 30) / rows) - 4));
+  ladder.style.setProperty('--tile', `${tile}px`);
+  P.steps.forEach((w, i) => items.push(tiles(w, i === 0 ? 'start' : '', P.steps[i - 1], i || undefined)));
+  if (P.done) P.shown.forEach((w, i) => { if (w !== P.target) items.push(tiles(w, 'ghost', i ? P.shown[i - 1] : P.steps[P.steps.length - 1])); });
+  else items.push(tiles(typed, 'input', P.steps[P.steps.length - 1], P.steps.length));
+  if (!P.done || P.steps[P.steps.length - 1] !== P.target) items.push(tiles(P.target, 'target'));
+  ladder.replaceChildren(...items);
+  ladder.scrollTop = ladder.scrollHeight;
+  $('board').classList.toggle('won', P.done && !P.gaveUp);
+  $('pSteps').textContent = P.steps.length - 1;
+  $('pPar').textContent = P.par;
+  for (const b of $('lens').children) b.classList.toggle('on', b.dataset.len === P.len);
+  $('next').classList.toggle('primary', P.done);
+  $('stats').innerHTML = `Solved <b>${stats.solved}</b> · at par <b>${stats.perfect}</b> · streak <b>${stats.streak}</b> (best ${stats.best})`;
+  $('typer').value = '';
+  $('typer').focus({ preventScroll: true });
+}
+
+let saveTimer = null;
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { WhileAgent.store.set('game', P); WhileAgent.store.set('len', len); }, 120); }
+
+// ---------------------------------------------------------------- input
+addEventListener('keydown', (e) => {
+  if (!P || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key;
+  if (k === 'Enter') { e.preventDefault(); P.done ? newPuzzle() : submit(); return; }
+  if (P.done) return;
+  if (k === 'Backspace') { e.preventDefault(); if (typed) { typed = typed.slice(0, -1); render(); } else undo(); return; }
+  if (k === '?') { hint(); return; }
+  if (/^[a-zA-Z]$/.test(k) && typed.length < +P.len) { typed += k.toUpperCase(); render(); }
+});
+$('ladder').addEventListener('pointerdown', () => $('typer').focus({ preventScroll: true }));
+for (const b of $('lens').children) b.onclick = () => newPuzzle(b.dataset.len);
+$('hint').onclick = hint;
+$('undo').onclick = undo;
+$('give').onclick = giveUp;
+$('next').onclick = () => newPuzzle();
+addEventListener('resize', render);
+WhileAgent.onPlay(() => $('typer').focus({ preventScroll: true }));
+
+WhileAgent.ready(() => {
+  stats = { ...stats, ...WhileAgent.store.get('stats', {}) };
+  len = String(WhileAgent.store.get('len', '4'));
+  const g = WhileAgent.store.get('game', null);
+  if (g && g.steps && g.target && dict[g.len]) {
+    P = g; len = g.len;
+    say(P.done ? 'New puzzle: Enter.' : `Get from ${P.start.toUpperCase()} to ${P.target.toUpperCase()}.`);
+    render();
+  } else newPuzzle(len);
+});
+</script>
+</body>
+</html>

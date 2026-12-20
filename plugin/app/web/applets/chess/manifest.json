@@ -1,8 +1,10 @@
 {
   "name": "Checkmate quiz",
-  "icon": "♞",
+  "icon": "♟️",
   "kind": "game",
   "description": "Find the move that checkmates. Mate in 1 or mate in 2, one move at a time, pauses anytime.",
   "entry": "index.html",
-  "permissions": ["storage"]
+  "permissions": [
+    "storage"
+  ]
 }

@@ -1,0 +1,8 @@
+{
+  "name": "Word ladder",
+  "icon": "🪜",
+  "kind": "game",
+  "description": "Turn one word into another, changing one letter at a time: COLD, CORD, CARD, WARD, WARM. Beat the par.",
+  "entry": "index.html",
+  "permissions": ["storage"]
+}

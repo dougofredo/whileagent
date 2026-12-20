@@ -35,6 +35,8 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from storage import DB, Stats, Store
+
 PORT = int(os.environ.get("WHILEAGENT_PORT", 8777))
 WEB = (Path(__file__).parent / "web").resolve()
 HOME = Path.home() / ".whileagent"
@@ -42,7 +44,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png",
          ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".wav": "audio/wav"}
 HIDE_DELAY = 1.6  # seconds the "done" card stays up before the window hides
-DEFAULTS = {"delay": 15, "focus": False, "idle": 3, "menubar": True}   # idle: seconds without typing before the popup may appear (0 = off)
+DEFAULTS = {"delay": 15, "focus": False, "idle": 3, "menubar": True, "hidden": []}   # idle: seconds without typing before the popup may appear (0 = off)
 CONTROL_HEADER = "X-WhileAgent"   # required on every POST: pages from other origins can't send it without our consent
 
 
@@ -97,125 +99,10 @@ def clean_settings(new: dict) -> dict:
     for k in ("focus", "menubar"):
         if isinstance(new.get(k), bool):
             out[k] = new[k]
+    hidden = new.get("hidden")
+    if isinstance(hidden, list) and len(hidden) <= 100 and all(isinstance(h, str) and re.fullmatch(r"[a-z0-9_-]{1,40}", h) for h in hidden):
+        out["hidden"] = sorted(set(hidden))
     return out
-
-
-class Store:
-    """What the window saves (game progress, flashcards, notes) in ~/.whileagent/storage.json.
-
-    The window's own browser storage is wiped whenever the app quits (pywebview runs it in private
-    mode), so the page mirrors every "whileagent:*" key here and reloads them at start."""
-
-    MAX_VALUE = 500_000
-    MAX_TOTAL = 8_000_000
-
-    def __init__(self, path: Path | None = None):
-        self.path = path or HOME / "storage.json"
-        self.lock = threading.Lock()
-        try:
-            self.data = json.loads(self.path.read_text(encoding="utf-8"))
-            assert isinstance(self.data, dict)
-        except Exception:
-            self.data = {}
-
-    def all(self) -> dict:
-        with self.lock:
-            return dict(self.data)
-
-    def update(self, changes: dict) -> bool:
-        """changes: {key: value-as-JSON-text, or None to delete}. Returns False if refused."""
-        ok = {}
-        for k, v in changes.items():
-            if not (isinstance(k, str) and k.startswith("whileagent:") and len(k) <= 200):
-                return False
-            if v is not None and not (isinstance(v, str) and len(v) <= self.MAX_VALUE):
-                return False
-            ok[k] = v
-        with self.lock:
-            merged = {**self.data, **ok}
-            merged = {k: v for k, v in merged.items() if v is not None}
-            if sum(len(k) + len(v) for k, v in merged.items()) > self.MAX_TOTAL:
-                return False
-            self.data = merged
-            try:
-                HOME.mkdir(exist_ok=True)
-                tmp = self.path.with_suffix(".tmp")
-                tmp.write_text(json.dumps(self.data, separators=(",", ":")), encoding="utf-8")
-                os.replace(tmp, self.path)          # never leaves a half-written file
-            except OSError:
-                return False
-        return True
-
-
-class Stats:
-    """Daily "time reclaimed" numbers in ~/.whileagent/stats.json:
-    {"2026-12-20": {"waited": 1080, "progress": {"flashcards": {"cards": 27}}}}"""
-
-    KEEP_DAYS = 90
-
-    def __init__(self, path: Path | None = None):
-        self.path = path or HOME / "stats.json"
-        self.lock = threading.Lock()
-        try:
-            self.days = json.loads(self.path.read_text())
-            assert isinstance(self.days, dict)
-        except Exception:
-            self.days = {}
-
-    @staticmethod
-    def _today() -> str:
-        return time.strftime("%Y-%m-%d")
-
-    def _day(self) -> dict:
-        return self.days.setdefault(self._today(), {"waited": 0, "progress": {}})
-
-    def _save(self):
-        for old in sorted(self.days)[:-self.KEEP_DAYS]:
-            del self.days[old]
-        try:
-            HOME.mkdir(exist_ok=True)
-            self.path.write_text(json.dumps(self.days, separators=(",", ":")))
-        except OSError:
-            pass
-
-    def add_waited(self, seconds: float):
-        if 0 < seconds < 24 * 3600:
-            with self.lock:
-                d = self._day()
-                d["waited"] = round(d.get("waited", 0) + seconds)
-                self._save()
-
-    def add_progress(self, applet: str, unit: str, count: int):
-        with self.lock:
-            p = self._day().setdefault("progress", {}).setdefault(applet, {})
-            p[unit] = p.get(unit, 0) + count
-            self._save()
-
-    def week(self) -> list[dict]:
-        """The last 7 days, oldest first: [{"date", "waited", "progress": {unit: n}}]."""
-        out = []
-        for back in range(6, -1, -1):
-            day = time.strftime("%Y-%m-%d", time.localtime(time.time() - back * 86400))
-            out.append({"date": day, **self._summary(day)})
-        return out
-
-    def _summary(self, day: str) -> dict:
-        with self.lock:
-            d = self.days.get(day, {})
-            totals: dict[str, int] = {}
-            for units in d.get("progress", {}).values():
-                for u, n in units.items():
-                    totals[u] = totals.get(u, 0) + n
-            return {"waited": d.get("waited", 0), "progress": totals}
-
-    def today(self) -> dict:
-        with self.lock:
-            d = self.days.get(self._today(), {})
-            totals: dict[str, int] = {}
-            for units in d.get("progress", {}).values():
-                for u, n in units.items():
-                    totals[u] = totals.get(u, 0) + n
-            return {"waited": d.get("waited", 0), "progress": totals}
 
 
 STALE_AFTER = 30 * 60      # a working session silent this long is treated as gone (crashed terminal, no end hook)
@@ -232,8 +119,9 @@ class State:
         self.since: float | None = None      # when the current "anyone working" stretch began
         self.reason = "idle"                 # why we're paused: idle | done | input
         self.clients: set[queue.Queue] = set()
-        self.stats = Stats()
-        self.store = Store()
+        db = DB(HOME)
+        self.stats = Stats(db)
+        self.store = Store(db)
         self.on_change = on_change
         self.shown = shown                   # () -> is the window visible?
         self.delay = 15.0                    # seconds of work before showing the game

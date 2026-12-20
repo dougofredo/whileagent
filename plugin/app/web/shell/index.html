@@ -118,6 +118,7 @@
   .setting + .setting { border-top:0; }
   .setting .body { flex:1; } .setting small { display:block; color:var(--dim); font-size:11.5px; }
   .setting input[type=number] { width:62px; padding:4px 6px; font:13px var(--mono); color:var(--text); background:var(--bg); border:1px solid var(--line2); border-radius:6px; text-align:right; }
+  .setHead { margin:18px 0 8px; font-size:13px; font-weight:650; } .setHead small { font-weight:400; color:var(--dim); margin-left:6px; } #switchMsg { font-size:11.5px; font-weight:600; color:var(--sand2); margin-left:6px; }
   .switch { position:relative; width:34px; height:20px; flex:none; }
   .switch input { opacity:0; position:absolute; inset:0; margin:0; cursor:pointer; }
   .switch i { position:absolute; inset:0; border-radius:999px; background:var(--line2); transition:background .15s; pointer-events:none; }
@@ -235,6 +236,8 @@
         </div>
         <div id="saveRow"><button class="pill primary" type="submit">Save</button><span id="saveMsg"></span></div>
       </form>
+      <h3 class="setHead">Applets <small>switch off the ones you don't want; their progress is kept</small> <span id="switchMsg"></span></h3>
+      <div class="settings" id="appletSwitches"></div>
       <div id="about">WhileAgent · everything stays on this computer · <a href="/" target="_blank">open in browser</a></div>
     </section>
 
@@ -250,6 +253,7 @@ const SECTION = { game: 'games', learn: 'learn', tool: 'notes' };
 
 let state = { working: false, reason: 'idle', since: null, project: '', delay: 15, list: [] };
 let clockSkew = 0, applets = [], current = null, lastDone = null;
+let hidden = new Set();      // applets switched off in Settings
 let view = 'home';            // home | games | learn | today | settings | applet
 let openedBy = null;          // 'auto' or 'user': who opened the applet on screen
 let autoFor = null;           // the work stretch we already opened a game for (or you skipped with Esc / a menu)
@@ -266,7 +270,7 @@ const plural = (n, u) => `${n} ${n === 1 ? u.replace(/s$/, '') : u}`;
 
 // ---------------------------------------------------------------- saving
 // The native window's browser storage is wiped when the app quits, so every saved value is also
-// kept by the server (~/.whileagent/storage.json) and loaded back at start. Writes go out in small batches.
+// kept by the server (~/.whileagent/whileagent.db) and loaded back at start. Writes go out in small batches.
 const unsent = {};
 let flushTimer = null;
 function keep(k, v) {
@@ -303,11 +307,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) flush
 
 // ---------------------------------------------------------------- applets
 const info = (id = current) => applets.find((a) => a.id === id) || {};
+const shown = () => applets.filter((a) => !hidden.has(a.id));
 const sectionOf = (a) => SECTION[a.kind] || 'games';
 const entryOf = (id) => `/applets/${id}/${String(info(id).entry || 'index.html').replace(/^\/+|\.\./g, '')}`;
 const saved = (id, k) => { try { return JSON.parse(localStorage.getItem(`whileagent:${id}:${k}`)); } catch (e) { return null; } };
 
 async function loadApplets() {
+  try { hidden = new Set(((await (await fetch('/health')).json()).config || {}).hidden || []); } catch (e) {}
   const ids = await (await fetch('/applets/index.json')).json();
   for (const id of ids) {
     try { applets.push({ id, ...(await (await fetch(`/applets/${id}/manifest.json`)).json()) }); } catch (e) { /* skip broken */ }
@@ -317,7 +323,7 @@ async function loadApplets() {
 }
 function lastGame() {     // what "Continue" and the automatic open use: the last game or learning applet
   const id = localStorage.getItem('whileagent:lastplay');
-  return applets.some((a) => a.id === id && a.kind !== 'tool') ? id : applets.find((a) => a.kind !== 'tool')?.id;
+  return shown().some((a) => a.id === id && a.kind !== 'tool') ? id : shown().find((a) => a.kind !== 'tool')?.id;
 }
 function statFor(a) {
   const g = (k) => saved(a.id, k);
@@ -327,6 +333,9 @@ function statFor(a) {
     return `${deck} · ${d ? Object.values(d.progress || {}).filter((p) => p.box >= 3).length : 0} learned`;
   }
   if (a.id === 'pixels') { const st = g('stats'); return st && st.solved ? `${st.solved} solved` : 'new'; }
+  if (a.id === 'codequiz') { const d = g('data'); if (!d || !d.xp) return 'new'; const R = [[2500,'Principal'],[1400,'Staff'],[700,'Senior'],[300,'Mid-level'],[100,'Junior'],[0,'Intern']]; return `${R.find(([x]) => d.xp >= x)[1]} · ${d.xp} XP`; }
+  if (a.id === 'sudoku') { const st = g('stats') || {}; const n = Object.values(st).reduce((x, v) => x + (v.solved || 0), 0); return n ? `${n} solved` : 'new'; }
+  if (a.id === 'words') { const st = g('stats'); return st && st.solved ? `${st.solved} solved · ${st.perfect} at par` : 'new'; }
   if (a.id === 'chess') { const st = g('stats'); return st && st.solved ? `${st.solved} solved · best streak ${st.best || 0}` : 'new'; }
   if (a.id === 'scratchpad') { const n = (g('notes') || []).length; return `${n} saved`; }
   return '';
@@ -344,19 +353,19 @@ function appletCard(a) {
 }
 function renderLists() {
   for (const sec of ['games', 'learn']) {
-    const items = applets.filter((a) => sectionOf(a) === sec);
+    const items = shown().filter((a) => sectionOf(a) === sec);
     $(`list-${sec}`).replaceChildren(...(items.length ? items.map(appletCard) : [Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Nothing here yet.' })]));
   }
 }
 
 // ---------------------------------------------------------------- navigation
 function go(v) {
-  if (v === 'notes') { const tool = applets.find((a) => a.kind === 'tool'); if (tool) openApplet(tool.id, 'user'); return; }
+  if (v === 'notes') { const tool = shown().find((a) => a.kind === 'tool'); if (tool) openApplet(tool.id, 'user'); return; }
   view = v;
   renderView();
 }
 function openApplet(id, by) {
-  if (!applets.some((a) => a.id === id)) return;
+  if (!shown().some((a) => a.id === id)) return;
   if (id !== current) { current = id; frame.src = entryOf(id); }
   if (info(id).kind !== 'tool') keep('whileagent:lastplay', id);
   openedBy = by;
@@ -416,7 +425,7 @@ function tellApplet() {
   else send({ type: 'pause', reason: state.shown === false ? 'hidden' : view !== 'applet' ? 'home' : state.reason });
 }
 function tellStatus() { if (allowed('agent-status')) send({ type: 'status', status: { state: statusName(), ...context() } }); }
-function recordProgress(id, unit, count) {     // kept by the server: ~/.whileagent/stats.json
+function recordProgress(id, unit, count) {     // kept by the server: ~/.whileagent/whileagent.db
   if (typeof unit !== 'string' || !/^[a-z][a-z ]{0,23}$/.test(unit) || !Number.isInteger(count) || count <= 0 || count > 1000) return;
   control('/progress', JSON.stringify({ applet: id, unit, count })).catch(() => {});
 }
@@ -590,7 +599,31 @@ async function loadSettings() {
   const f = $('settingsForm');
   f.delay.value = cfg.delay; f.idle.value = cfg.idle; f.focus.checked = !!cfg.focus; f.menubar.checked = cfg.menubar !== false;
   $('saveMsg').textContent = '';
+  renderSwitches();
 }
+function renderSwitches() {
+  $('appletSwitches').replaceChildren(...applets.map((a) => {
+    const row = document.createElement('label');
+    row.className = 'setting';
+    row.innerHTML = '<span class="body"><span class="nm"></span><small></small></span><span class="switch"><input type="checkbox"><i></i></span>';
+    row.querySelector('.nm').textContent = `${a.icon || '▪'}  ${a.name}`;
+    row.querySelector('small').textContent = { game: 'game', learn: 'learning', tool: 'tool' }[a.kind] || 'game';
+    const box = row.querySelector('input');
+    box.checked = !hidden.has(a.id);
+    box.onchange = async () => {
+      const next = new Set(hidden);
+      box.checked ? next.delete(a.id) : next.add(a.id);
+      // keep at least one game or learning applet, or there'd be nothing to open while you wait
+      if (!applets.some((x) => x.kind !== 'tool' && !next.has(x.id))) { box.checked = true; return toastMsg('Keep at least one game or learning applet on.'); }
+      const r = await control('/config', JSON.stringify({ hidden: [...next] }));
+      if (!r.ok) { box.checked = !box.checked; return toastMsg('Could not save'); }
+      hidden = next;
+      if (hidden.has(current)) { current = lastGame(); frame.src = current ? entryOf(current) : 'about:blank'; }
+    };
+    return row;
+  }));
+}
+function toastMsg(t) { const m = $('switchMsg'); m.textContent = t; setTimeout(() => { if (m.textContent === t) m.textContent = ''; }, 3000); }
 $('settingsForm').onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target;

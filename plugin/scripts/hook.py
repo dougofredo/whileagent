@@ -64,6 +64,8 @@ def main(argv: list[str]) -> None:
     try:
         if (STATE / "off").exists():
             return
+        if not (STATE / "root").exists() and event not in ("session", "start"):
+            return                           # uninstalled: a last hook from a still-open session leaves no trace
         STATE.mkdir(parents=True, exist_ok=True)
         log(agent, event)
         if event in ("session", "start"):

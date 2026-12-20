@@ -3,6 +3,7 @@
     python3 ctl.py on | off | show | status | launch
     python3 ctl.py setup   [cursor] [codex] [copilot] [droid] [antigravity]
     python3 ctl.py unsetup [cursor] [codex] [copilot] [droid] [antigravity]
+    python3 ctl.py uninstall [--purge]     remove WhileAgent from every agent and this computer
 """
 
 from __future__ import annotations
@@ -125,13 +126,59 @@ def status():
           f"of work, focus {'on' if c.get('focus') else 'off'}. Settings: {STATE / 'config.json'}")
 
 
+DATA = ("config.json", "whileagent.db", "whileagent.db-wal", "whileagent.db-shm",    # your settings and progress
+        "stats.json", "storage.json", "stats.json.imported", "storage.json.imported")    # (older versions)
+
+
+def uninstall(purge: bool):
+    """Remove WhileAgent everywhere. Your settings and progress stay unless purge is set."""
+    print("Removing WhileAgent", flush=True)
+    if running():
+        call("/quit", post=True)
+        end = time.time() + 5
+        while running() and time.time() < end:
+            time.sleep(0.2)
+        print("✓ app stopped" if not running() else "! the app is still running; quit it from the menu-bar ⏳", flush=True)
+    # hooks of the other agents (only WhileAgent's entries; see setup_hooks.write_back)
+    subprocess.call([sys.executable, str(HERE / "setup_hooks.py"), "remove"])
+    # the Claude Code plugin
+    claude = shutil.which("claude")
+    if claude:
+        try:
+            r = subprocess.run([claude, "plugin", "uninstall", "whileagent@whileagent"], capture_output=True, text=True, timeout=60)
+            subprocess.run([claude, "plugin", "marketplace", "remove", "whileagent"], capture_output=True, text=True, timeout=60)
+            sys.stdout.flush()
+            print("✓ claude: plugin removed (open Claude Code sessions drop it when restarted)" if r.returncode == 0
+                  else "- claude: plugin was not installed")
+        except (OSError, subprocess.TimeoutExpired):
+            print("! claude: could not remove the plugin; run: claude plugin uninstall whileagent@whileagent")
+    # WhileAgent's own folder
+    if STATE.exists():
+        keep = [] if purge else [f for f in DATA if (STATE / f).exists()]
+        for item in STATE.iterdir():
+            if item.name in keep:
+                continue
+            if item.is_dir() and not item.is_symlink():
+                shutil.rmtree(item, ignore_errors=True)
+            else:
+                item.unlink(missing_ok=True)
+        if not keep:
+            shutil.rmtree(STATE, ignore_errors=True)
+            print(f"✓ deleted {STATE}")
+        else:
+            print(f"✓ cleaned {STATE}: kept your settings and progress ({', '.join(keep)})")
+            print("  To delete those too, add --purge (or delete the folder: rm -rf ~/.whileagent)")
+    print("Not touched: uv and Python (other tools use them).")
+
+
 def hooks(action: str, agents: list[str]):
     subprocess.call([sys.executable, str(HERE / "setup_hooks.py"), action, *agents])
 
 
 def main(argv: list[str]) -> int:
     cmd = argv[1] if len(argv) > 1 else ""
-    STATE.mkdir(parents=True, exist_ok=True)
+    if cmd != "uninstall":
+        STATE.mkdir(parents=True, exist_ok=True)
     if cmd == "launch":
         launch()
     elif cmd == "on":
@@ -146,8 +193,11 @@ def main(argv: list[str]) -> int:
         hooks("install", argv[2:])
     elif cmd == "unsetup":
         hooks("remove", argv[2:])
+    elif cmd == "uninstall":
+        uninstall(purge="--purge" in argv[2:])
+        return 0
     else:
-        print("usage: ctl.py on|off|show|status|launch|setup [agents…]|unsetup [agents…]")
+        print("usage: ctl.py on|off|show|status|launch|setup [agents…]|unsetup [agents…]|uninstall [--purge]")
     return 0
 
 

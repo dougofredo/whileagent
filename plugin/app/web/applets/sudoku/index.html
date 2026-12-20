@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sudoku</title>
+<style>
+  :root { --bg:#14141f; --panel:#1d1e2e; --panel2:#24253a; --line:#2c2e47; --line2:#3a3d5e; --text:#ecebff; --dim:#8f8db0; --faint:#5d5b7c;
+          --sand:#ffb43c; --sand2:#ffd54a; --ok:#7dffa0; --bad:#ff7a7a; --given:#ecebff; --mine:#ffc766;
+          --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, system-ui, sans-serif;
+          --mono: ui-monospace, "SF Mono", Menlo, monospace; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text); font:13px/1.4 var(--ui); user-select:none; -webkit-user-select:none; }
+  body { display:flex; gap:16px; padding:10px 14px; align-items:center; justify-content:center; }
+
+  #wrap { flex:none; width:min(calc(100vh - 20px), 60vw); position:relative; }
+  #grid { width:100%; aspect-ratio:1; display:grid; background:#34365a; gap:1px; border:2px solid #8a8fd0; border-radius:6px; overflow:hidden; }
+  .c { position:relative; display:grid; place-items:center; background:var(--panel); cursor:pointer; font:600 var(--fs, 22px) var(--mono); color:var(--mine); }
+  .c.given { color:var(--given); background:#202136; }
+  .c.peer { background:#262842; } .c.given.peer { background:#262842; }
+  .c.same { background:#3a3420; }
+  .c.sel { background:#4a3c18; box-shadow:inset 0 0 0 2px var(--sand); }
+  .c.wrong { color:var(--bad); }
+  .c.bR { border-right:2px solid #8a8fd0; } .c.bB { border-bottom:2px solid #8a8fd0; }
+  .notes { position:absolute; inset:2px; display:grid; font:500 var(--ns, 9px) var(--mono); color:var(--dim); }
+  .notes span { display:grid; place-items:center; }
+  #grid.won .c { color:var(--ok); }
+  #veil { position:absolute; inset:0; display:none; place-items:center; background:#14141fcc; color:var(--dim); border-radius:6px; }
+  #veil.on { display:grid; }
+
+  #side { flex:1; min-width:160px; max-width:220px; display:flex; flex-direction:column; gap:9px; }
+  h1 { margin:0; font-size:15px; font-weight:650; display:flex; align-items:baseline; gap:8px; }
+  h1 small { font:500 12px var(--mono); color:var(--dim); margin-left:auto; }
+  .seg { display:flex; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:2px; }
+  .seg button { flex:1; border:0; background:transparent; color:var(--dim); font:600 11.5px var(--ui); padding:5px 0; border-radius:6px; cursor:pointer; }
+  .seg button.on { background:#2b2c45; color:var(--text); }
+  .seg button:disabled { opacity:.35; cursor:default; }
+  #pad { display:grid; grid-template-columns:repeat(var(--cols, 5), 1fr); gap:5px; }
+  #pad button { font:600 15px var(--mono); padding:6px 0; border-radius:7px; border:1px solid var(--line2); background:var(--panel2); color:var(--text); cursor:pointer; position:relative; }
+  #pad button:hover { border-color:var(--sand); }
+  #pad button.done { opacity:.3; }
+  .row { display:flex; gap:6px; }
+  .btn { flex:1; font:600 12px var(--ui); padding:6px 0; border-radius:999px; border:1px solid var(--line2); background:var(--panel2); color:var(--text); cursor:pointer; }
+  .btn:hover { border-color:var(--sand); }
+  .btn.on { background:#3a3420; border-color:var(--sand); color:var(--sand2); }
+  .btn.primary { background:var(--sand); border-color:var(--sand); color:#1a1408; }
+  #msg { min-height:18px; font-size:12.5px; color:var(--dim); }
+  #msg.ok { color:var(--ok); }
+  #keys { font-size:10.5px; color:var(--faint); }
+</style>
+</head>
+<body>
+  <div id="wrap"><div id="grid"></div><div id="veil">Making a puzzle…</div></div>
+  <div id="side">
+    <h1>Sudoku <small id="clock">0:00</small></h1>
+    <div class="seg" id="sizes"><button data-n="4">4×4</button><button data-n="6">6×6</button><button data-n="9">9×9</button></div>
+    <div class="seg" id="levels"><button data-l="easy">Easy</button><button data-l="medium">Medium</button><button data-l="hard">Hard</button></div>
+    <div id="pad"></div>
+    <div class="row"><button class="btn" id="notes" title="P">Notes</button><button class="btn" id="undo" title="Z">Undo</button><button class="btn" id="hint" title="H">Hint</button></div>
+    <div id="msg"></div>
+    <div class="row"><button class="btn" id="new" title="N">New puzzle</button></div>
+    <div id="keys">Arrows · 1–9 · ⌫ clear · P notes · Z undo · H hint · N new</div>
+  </div>
+<script src="/shell/sdk.js"></script>
+<script src="sudoku.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+let G = null;           // { n, level, puzzle, solution, entries[], notes[] (bitmasks), seconds, hints, mistakes, done }
+let sel = -1, notesMode = false, undo = [], pref = { n: 6, level: 'easy' }, stats = {}, playing = true;
+
+// ---------------------------------------------------------------- game
+function start(n, level) {
+  pref = { n, level: n === 9 ? level : 'easy' };
+  $('veil').classList.add('on');
+  setTimeout(() => {                                // let "Making a puzzle…" paint first
+    const p = Sudoku.generate(n, pref.level);
+    G = { n, level: p.level, puzzle: p.puzzle, solution: p.solution, entries: p.puzzle.slice(), notes: Array(n * n).fill(0),
+          seconds: 0, hints: 0, mistakes: 0, done: false };
+    sel = p.puzzle.findIndex((v) => !v); undo = [];
+    $('veil').classList.remove('on');
+    say('');
+    render(); save();
+  }, 30);
+}
+
+function set(i, v) {                                // v = 0 clears
+  if (!G || G.done || i < 0 || G.puzzle[i]) return;
+  const n = G.n;
+  if (notesMode && v) {
+    undo.push([i, G.entries[i], G.notes[i]]);
+    if (G.entries[i]) return;
+    G.notes[i] ^= 1 << v;
+  } else {
+    if (G.entries[i] === v && v) return;
+    undo.push([i, G.entries[i], G.notes[i]]);
+    G.entries[i] = v; G.notes[i] = 0;
+    if (v) {
+      if (v !== G.solution[i]) G.mistakes++;
+      else for (const p of Sudoku.geometry(n).peers[i]) G.notes[p] &= ~(1 << v);   // tidy notes it rules out
+    }
+  }
+  if (undo.length > 300) undo.shift();
+  check(); render(); save();
+}
+
+function check() {
+  if (G.entries.every((v, i) => v === G.solution[i])) {
+    G.done = true;
+    const key = G.n === 9 ? `9-${G.level}` : String(G.n);
+    const s = stats[key] || { solved: 0, best: 0 };
+    s.solved++;
+    if (!G.hints && (!s.best || G.seconds < s.best)) s.best = G.seconds;
+    stats[key] = s;
+    WhileAgent.store.set('stats', stats);
+    WhileAgent.reportProgress('sudokus', 1);
+    say(`Solved in ${clock(G.seconds)}${G.hints ? ` with ${G.hints} hint${G.hints > 1 ? 's' : ''}` : ''}${G.mistakes ? '' : ', no mistakes'}! N for another.`, 'ok');
+  }
+}
+
+function hint() {
+  if (!G || G.done) return;
+  // the selected cell if it's empty or wrong, else the cell with the fewest options
+  let i = sel >= 0 && !G.puzzle[sel] && G.entries[sel] !== G.solution[sel] ? sel : -1;
+  if (i < 0) {
+    const geoP = Sudoku.geometry(G.n).peers;
+    let best = 99;
+    G.entries.forEach((v, k) => {
+      if (v === G.solution[k]) return;
+      const used = new Set(geoP[k].map((p) => G.entries[p]).filter(Boolean));
+      if (G.n - used.size < best) { best = G.n - used.size; i = k; }
+    });
+  }
+  if (i < 0) return;
+  G.hints++;
+  const wasNotes = notesMode; notesMode = false;
+  sel = i; set(i, G.solution[i]);
+  notesMode = wasNotes;
+  say('Hint: filled in one square.');
+}
+
+// ---------------------------------------------------------------- render
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function say(t, kind = '') { $('msg').textContent = t; $('msg').className = kind; }
+
+function render() {
+  if (!G) return;
+  const n = G.n, geoN = Sudoku.geometry(n), grid = $('grid');
+  const [br, bc] = Sudoku.BOX[n];
+  grid.style.gridTemplate = `repeat(${n}, 1fr) / repeat(${n}, 1fr)`;
+  grid.style.setProperty('--fs', `${Math.round(grid.clientWidth / n * 0.55)}px`);
+  grid.style.setProperty('--ns', `${Math.max(7, Math.round(grid.clientWidth / n / Math.max(br, bc) * 0.62))}px`);
+  grid.classList.toggle('won', G.done);
+  const selVal = sel >= 0 ? G.entries[sel] : 0;
+  const peers = new Set(sel >= 0 ? geoN.peers[sel] : []);
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < n * n; i++) {
+    const r = Math.floor(i / n), c = i % n, v = G.entries[i];
+    const d = document.createElement('div');
+    d.className = 'c' + (G.puzzle[i] ? ' given' : '') + (i === sel ? ' sel' : peers.has(i) ? ' peer' : '')
+      + (selVal && v === selVal && i !== sel ? ' same' : '') + (v && v !== G.solution[i] ? ' wrong' : '')
+      + ((c + 1) % bc === 0 && c < n - 1 ? ' bR' : '') + ((r + 1) % br === 0 && r < n - 1 ? ' bB' : '');
+    d.dataset.i = i;
+    if (v) d.textContent = v;
+    else if (G.notes[i]) {
+      const box = document.createElement('div');
+      box.className = 'notes';
+      box.style.gridTemplate = `repeat(${br}, 1fr) / repeat(${bc}, 1fr)`;
+      for (let k = 1; k <= n; k++) { const s = document.createElement('span'); s.textContent = G.notes[i] & (1 << k) ? k : ''; box.appendChild(s); }
+      d.appendChild(box);
+    }
+    frag.appendChild(d);
+  }
+  grid.replaceChildren(frag);
+  // number pad, with numbers already used n times dimmed
+  const pad = $('pad');
+  pad.style.setProperty('--cols', n === 9 ? 5 : n === 6 ? 3 : 4);
+  if (pad.children.length !== n + 1) {
+    pad.replaceChildren(...[...Array(n)].map((_, k) => Object.assign(document.createElement('button'), { textContent: k + 1, onclick: () => set(sel, k + 1) })),
+      Object.assign(document.createElement('button'), { textContent: '⌫', title: 'clear', onclick: () => set(sel, 0) }));
+  }
+  for (let k = 1; k <= n; k++) pad.children[k - 1].classList.toggle('done', G.entries.filter((v, i) => v === k && v === G.solution[i]).length === n);
+  for (const b of $('sizes').children) b.classList.toggle('on', +b.dataset.n === n);
+  for (const b of $('levels').children) { b.classList.toggle('on', n === 9 && b.dataset.l === G.level); b.disabled = n !== 9; }
+  $('notes').classList.toggle('on', notesMode);
+  $('new').classList.toggle('primary', G.done);
+  $('clock').textContent = clock(G.seconds);
+}
+
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { WhileAgent.store.set('game', G); WhileAgent.store.set('pref', pref); }, 150);
+}
+
+// ---------------------------------------------------------------- input
+$('grid').addEventListener('pointerdown', (e) => { const d = e.target.closest('.c'); if (d) { sel = +d.dataset.i; render(); } });
+for (const b of $('sizes').children) b.onclick = () => start(+b.dataset.n, pref.level === 'easy' && +b.dataset.n === 9 ? 'easy' : pref.level);
+for (const b of $('levels').children) b.onclick = () => start(9, b.dataset.l);
+$('notes').onclick = () => { notesMode = !notesMode; render(); };
+$('undo').onclick = () => { const u = undo.pop(); if (u && G && !G.done) { [sel, G.entries[u[0]], G.notes[u[0]]] = [u[0], u[1], u[2]]; render(); save(); } };
+$('hint').onclick = hint;
+$('new').onclick = () => start(G ? G.n : pref.n, G ? G.level : pref.level);
+addEventListener('keydown', (e) => {
+  if (!G) return;
+  const n = G.n, k = e.key;
+  const move = { ArrowUp: -n, ArrowDown: n, ArrowLeft: -1, ArrowRight: 1 }[k];
+  if (move !== undefined) {
+    e.preventDefault();
+    if (sel < 0) sel = 0;
+    const r = Math.floor(sel / n), c = sel % n;
+    if (k === 'ArrowLeft' && c > 0 || k === 'ArrowRight' && c < n - 1 || k === 'ArrowUp' && r > 0 || k === 'ArrowDown' && r < n - 1) sel += move;
+    render(); return;
+  }
+  if (/^[1-9]$/.test(k) && +k <= n) { set(sel, +k); return; }
+  if (k === 'Backspace' || k === 'Delete' || k === '0') { set(sel, 0); return; }
+  if (k === 'p' || k === 'P') { notesMode = !notesMode; render(); return; }
+  if ((k === 'z' || k === 'Z')) { $('undo').click(); return; }
+  if (k === 'h' || k === 'H') { hint(); return; }
+  if (k === 'n' || k === 'N') { $('new').click(); }
+});
+addEventListener('resize', render);
+
+// the clock runs only while you're playing
+setInterval(() => { if (G && !G.done && playing && document.visibilityState === 'visible') { G.seconds++; $('clock').textContent = clock(G.seconds); if (G.seconds % 10 === 0) save(); } }, 1000);
+WhileAgent.onPlay(() => { playing = true; });
+WhileAgent.onPause(() => { playing = false; save(); });
+
+WhileAgent.ready(() => {
+  stats = WhileAgent.store.get('stats', {});
+  pref = { ...pref, ...WhileAgent.store.get('pref', {}) };
+  const g = WhileAgent.store.get('game', null);
+  if (g && g.solution && g.entries && g.entries.length === g.n * g.n) {
+    G = g; sel = G.entries.findIndex((v) => !v);
+    render();
+    if (G.done) say('Solved! N for another.', 'ok');
+  } else start(pref.n, pref.level);
+});
+</script>
+</body>
+</html>

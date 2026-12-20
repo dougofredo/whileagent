@@ -141,17 +141,71 @@ def load(path: Path) -> dict:
     if not path.exists():
         return {}
     try:
-        return json.loads(path.read_text() or "{}")
-    except json.JSONDecodeError:
-        sys.exit(f"{path} is not valid JSON; fix it first, nothing was changed.")
+        data = json.loads(path.read_text(encoding="utf-8") or "{}")
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        sys.exit(f"{path} is not plain JSON (comments?); nothing was changed. Edit it by hand, or remove that agent from the list.")
+    if not isinstance(data, dict):
+        sys.exit(f"{path} is not a JSON object; nothing was changed.")
+    return data
+
+
+def backup_of(path: Path) -> Path:
+    return path.with_name(path.name + ".whileagent-backup")
+
+
+def dumps(data: dict, like: str = "") -> str:
+    """JSON in the file's own style: same indentation, accents kept as they are."""
+    indent: int | str = 2
+    for line in like.splitlines()[1:]:
+        body = line.lstrip(" \t")
+        if body and len(body) < len(line):
+            ws = line[: len(line) - len(body)]
+            indent = "\t" if ws.startswith("\t") else len(ws)
+            break
+    return json.dumps(data, indent=indent, ensure_ascii=False) + "\n"
 
 
 def save(path: Path, data: dict):
     path.parent.mkdir(parents=True, exist_ok=True)
-    backup = path.with_name(path.name + ".whileagent-backup")
-    if path.exists() and not backup.exists():
-        shutil.copy2(path, backup)
-    path.write_text(json.dumps(data, indent=2) + "\n")
+    old = path.read_text(encoding="utf-8") if path.exists() else ""
+    if path.exists() and not backup_of(path).exists():
+        shutil.copy2(path, backup_of(path))          # the file as it was before WhileAgent touched it
+    path.write_text(dumps(data, old), encoding="utf-8")
+
+
+def tidy(data: dict, original: dict) -> dict:
+    """Drop the empty containers WhileAgent added ("hooks": {}, Cursor's "version") if the file didn't have them."""
+    if data.get("hooks") == {} and "hooks" not in original:
+        data.pop("hooks")
+    if "version" in data and "version" not in original and "hooks" not in data:
+        data.pop("version")
+    return data
+
+
+def write_back(path: Path, data: dict) -> str:
+    """Save a file after taking WhileAgent's entries out, leaving it as close to untouched as possible:
+    - nothing else changed since install: put the original file back, byte for byte, and drop the backup
+    - WhileAgent created the file and nothing else is in it: delete the file
+    - you changed other things since: keep them, write it in its own style, and keep the backup"""
+    backup = backup_of(path)
+    original: dict | None = None
+    if backup.exists():
+        try:
+            original = json.loads(backup.read_text(encoding="utf-8") or "{}")
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            original = None
+    data = tidy(data, original if isinstance(original, dict) else {})
+    if isinstance(original, dict) and data == original:
+        shutil.copy2(backup, path)
+        backup.unlink()
+        return "restored exactly as it was before WhileAgent"
+    if not backup.exists() and not data:
+        path.unlink()
+        return "deleted (WhileAgent had created it)"
+    path.write_text(dumps(data, path.read_text(encoding="utf-8")), encoding="utf-8")
+    if backup.exists():
+        return f"WhileAgent's entries removed, your other changes kept (the pre-WhileAgent copy is {backup.name}; delete it once you're happy)"
+    return "WhileAgent's entries removed, everything else kept"
 
 
 def strip_ours(entries: list) -> list:
@@ -221,29 +275,31 @@ def install(agent: str):
 
 def remove(agent: str):
     spec = AGENTS[agent]
-    if not spec["file"].exists():
-        print(f"- {agent}: no hooks file, nothing to remove")
+    f = spec["file"]
+    if not f.exists():
+        print(f"- {agent}: nothing to remove")
+        return
+    if spec["shape"] == "copilot":                       # a file of our own
+        f.unlink()
+        print(f"✓ {agent}: deleted {f}")
+        return
+    data = load(f)
+    if not is_ours(json.dumps(data)):
+        print(f"- {agent}: no WhileAgent hooks in {f}")
         return
     if spec["shape"] == "antigravity":
-        data = load(spec["file"])
         data.pop("whileagent", None)
-        save(spec["file"], data)
-        print(f"✓ {agent}: WhileAgent hooks removed from {spec['file']}")
-        return
-    if spec["shape"] == "copilot":
-        spec["file"].unlink()
-        print(f"✓ {agent}: removed {spec['file']}")
-        return
-    data = load(spec["file"])
-    hooks = data if spec.get("bare") else data.get("hooks", {})
-    for theirs in list(hooks):
-        if not isinstance(hooks[theirs], list):
-            continue
-        hooks[theirs] = strip_ours(hooks[theirs])
-        if not hooks[theirs]:
-            del hooks[theirs]
-    save(spec["file"], data)
-    print(f"✓ {agent}: WhileAgent hooks removed from {spec['file']}")
+    else:
+        hooks = data if spec.get("bare") else data.get("hooks", {})
+        for theirs in list(hooks):
+            if not isinstance(hooks[theirs], list):
+                continue
+            kept = strip_ours(hooks[theirs])
+            if kept:
+                hooks[theirs] = kept
+            else:
+                del hooks[theirs]
+    print(f"✓ {agent}: {f}: {write_back(f, data)}")
 
 
 def installed(agent: str) -> bool:

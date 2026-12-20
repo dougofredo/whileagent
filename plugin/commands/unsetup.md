@@ -1,5 +1,5 @@
 ---
-description: Remove WhileAgent's hooks from Cursor and/or Codex settings
+description: Remove WhileAgent's hooks from other agents (Cursor, Codex, Copilot, Droid, Antigravity)
 argument-hint: "[cursor] [codex] [copilot] [droid] [antigravity]"
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ctl.py":*)
 ---

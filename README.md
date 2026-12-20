@@ -16,7 +16,7 @@ curl -fsSL https://raw.githubusercontent.com/dougofredo/whileagent/main/install.
 - **Cursor / Codex**: entries added to `~/.cursor/hooks.json` / `~/.codex/hooks.json`. Your own hooks are kept and a backup is saved.
 - Installs [uv](https://docs.astral.sh/uv/) if you don't have it.
 
-Options: `sh install.sh cursor` (only some agents), `sh install.sh --uninstall` (undo everything).
+Options: `sh install.sh cursor` (only some agents). To remove it, see [Uninstall](#uninstall).
 Claude-only alternative: `claude plugin marketplace add dougofredo/whileagent` then `claude plugin install whileagent@whileagent`.
 
 Needs macOS for the popup window (the page at http://127.0.0.1:8777 works anywhere). The app starts by itself with your next session;
@@ -48,7 +48,7 @@ Codex asks you to trust new hooks once with `/hooks`.
 Don't pop up for 1 hour, Settings… and Quit.
 
 **Time reclaimed:** the home screen and the menu show today's total, e.g. *⏱ today: 17 min of agent time →
-12 cards · 2 puzzles · 3 runs*. Kept locally in `~/.whileagent/stats.json` (last 90 days).
+12 cards · 2 puzzles · 3 runs*. Kept locally in `~/.whileagent/whileagent.db`.
 
 **Settings:** the ⚙ button (or Settings… in the menu) edits `~/.whileagent/config.json`:
 `{"delay": 15, "idle": 3, "focus": false, "menubar": true}`. `delay`: seconds of agent work before it appears;
@@ -57,6 +57,30 @@ Changes apply immediately (the menu-bar toggle after a restart). **Esc** hides t
 the app you were in.
 
 Try it without installing: `claude --plugin-dir ./plugin`.
+
+## Uninstall
+
+Any one of these removes WhileAgent from every agent and from this computer:
+
+```
+/whileagent:uninstall                                  # inside Claude Code
+curl -fsSL https://raw.githubusercontent.com/dougofredo/whileagent/main/uninstall.sh | sh
+sh uninstall.sh                                        # from a clone
+```
+
+It stops the app, removes the Claude Code plugin, and takes WhileAgent's entries out of each agent's hooks file
+without touching anything else:
+
+- If you haven't changed the file since installing, it is put back **byte for byte** as it was (the backup is then deleted).
+- If WhileAgent created the file, the file is deleted.
+- If you changed other things since, those are kept, the file keeps its own indentation and characters,
+  and the pre-WhileAgent copy (`<file>.whileagent-backup`) is left next to it for you to delete.
+
+Your settings and game progress (`~/.whileagent/config.json` and `whileagent.db`) are kept in case you
+come back. Add `--purge` to delete them too (`/whileagent:uninstall --purge`, `sh uninstall.sh --purge`, or `| sh -s -- --purge` after the curl line).
+uv and Python are left alone. Restart any open Claude Code session afterwards.
+
+To disconnect just one agent and keep the rest: `/whileagent:unsetup cursor` (or codex, copilot, droid, antigravity).
 
 ## Privacy
 
@@ -89,14 +113,20 @@ Everything goes through the SDK (v2), and only what the manifest's `permissions`
 | `onPlay(fn(ctx))` / `onWake` | time to play; `ctx = { elapsedSec, agent, project, sessions }` (agent fields need `agent-status`) |
 | `onPause(fn(reason))` / `onSleep` | stop now: `done`, `input`, `idle`, `hidden`, `home` |
 | `onAgentStatus(fn(s))` | live `{ state: working/input/done/idle, … }` (needs `agent-status`) |
-| `store.get(key, fallback)` / `store.set(key, value)` | saved per applet (needs `storage`); kept in `~/.whileagent/storage.json`, so it survives restarts |
+| `store.get(key, fallback)` / `store.set(key, value)` | saved per applet (needs `storage`); kept in `~/.whileagent/whileagent.db` (SQLite), so it survives restarts |
 | `copy(text)` → `Promise<bool>` | put text on the clipboard (needs `clipboard`) |
 | `reportProgress(unit, count)` | e.g. `("cards", 1)`; feeds the daily "time reclaimed" summary |
 
 Esc inside an applet hands control back to WhileAgent. Opened on its own, an applet just plays.
 List the folder id in `web/applets/index.json`.
 
-Included: **Pixel puzzle** (the default: fill squares from number clues to reveal a pixel picture; 16 original
+Included: **Code quiz** (spot the bug, predict the output, pick the fix: JavaScript, Python, Git & shell, regex
+and SQL in Beginner, Intermediate and Advanced, plus tiny courses such as "Git under the hood"; XP and ranks from Intern to
+Principal; missed questions come back for review; every answer is verified by running the code, see `tools/README.md`),
+**Sudoku** (4×4 and 6×6 for short waits, 9×9 easy/medium/hard; every puzzle has exactly one solution
+and is solvable by logic alone, and medium and hard really need the harder techniques; notes, undo, hints, a clock that
+stops when you're not playing), **Word ladder** (change one letter at a time to turn one word into another, 3 to 5
+letters; any real word counts as a step, puzzles and hints use only everyday words, beat the par), **Pixel puzzle** (the default: fill squares from number clues to reveal a pixel picture; 16 original
 pictures, then endless random puzzles, each proven to have one answer you can reach by logic alone; pauses
 anytime and resumes where you left off), **Checkmate quiz** (find the mating move: 47 mate-in-1 and 29
 mate-in-2 puzzles, starting with classic patterns like back-rank, smothered and Anastasia's mate. Every puzzle is
@@ -105,7 +135,3 @@ stubborn reply; hints, streaks, resumes mid-puzzle), **Next prompt** (a scratchp
 tagged with the project, one-click copy, and a copy card on the home screen when your agent is done),
 **Runner** (endless runner) and **Flashcards** (spaced repetition; add a deck as
 `web/applets/flashcards/decks/<id>.json` and list it in `decks/index.json`).
-
----
-
-Earlier AgentsView-based experiments (pixel camp, event runner, narrator) live in `legacy/`; see `legacy/README.md`.

@@ -4,7 +4,9 @@
 #   curl -fsSL https://raw.githubusercontent.com/dougofredo/whileagent/main/install.sh | sh
 #   sh install.sh                     # from a clone
 #   sh install.sh cursor codex        # only these agents (claude cursor codex copilot droid antigravity)
-#   sh install.sh --uninstall         # undo everything
+#
+# To remove it: uninstall.sh (same place), e.g.
+#   curl -fsSL https://raw.githubusercontent.com/dougofredo/whileagent/main/uninstall.sh | sh
 #
 # Claude Code  -> installed as a Claude Code plugin (claude plugin install)
 # Cursor       -> entries added to ~/.cursor/hooks.json (yours are kept, backup saved)
@@ -35,12 +37,13 @@ has_copilot(){ [ -d "${COPILOT_HOME:-$HOME/.copilot}" ] || command -v copilot >/
 has_droid()  { [ -d "$HOME/.factory" ] || command -v droid >/dev/null 2>&1; }
 has_antigravity() { [ -d "/Applications/Antigravity.app" ] || [ -d "$HOME/.gemini/config" ] || command -v agy >/dev/null 2>&1; }
 
-UNINSTALL=0; WANT=""
+UNINSTALL=0; PURGE=""; WANT=""
 for a in "$@"; do
   case "$a" in
     --uninstall|uninstall) UNINSTALL=1 ;;
+    --purge) PURGE="--purge" ;;
     claude|cursor|codex|copilot|droid|antigravity) WANT="$WANT $a" ;;
-    -h|--help) sed -n '2,12p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $a" >&2; exit 2 ;;
   esac
 done
@@ -55,19 +58,12 @@ fi
 wants() { case " $WANT " in *" $1 "*) return 0 ;; esac; return 1; }
 
 # ---------------------------------------------------------------- uninstall
+# Kept for anyone used to "install.sh --uninstall": hands over to uninstall.sh.
 if [ "$UNINSTALL" = 1 ]; then
-  head "Removing WhileAgent"
-  [ -f "$SRC/plugin/scripts/ctl.py" ] && python3 "$SRC/plugin/scripts/ctl.py" off >/dev/null 2>&1 || true
-  if has_claude; then
-    claude plugin uninstall whileagent@whileagent >/dev/null 2>&1 && say "Claude Code: plugin removed" || say "Claude Code: plugin was not installed"
-    claude plugin marketplace remove whileagent >/dev/null 2>&1 || true
+  if [ -n "$HERE" ] && [ -f "$HERE/uninstall.sh" ]; then
+    exec sh "$HERE/uninstall.sh" $PURGE
   fi
-  if [ -f "$SRC/plugin/scripts/setup_hooks.py" ]; then
-    python3 "$SRC/plugin/scripts/setup_hooks.py" remove cursor codex copilot droid antigravity | sed 's/^/  /'
-  fi
-  rm -rf "$STATE"
-  say "removed $STATE"
-  [ "$SRC" = "$HERE" ] && say "(this folder, $SRC, was left alone)"
+  curl -fsSL "$(printf '%s' "$REPO" | sed 's|https://github.com/|https://raw.githubusercontent.com/|')/main/uninstall.sh" | sh -s -- $PURGE
   exit 0
 fi
 
@@ -125,4 +121,4 @@ wants droid  && say "Droid: picks up the hooks by itself (check with /hooks)."
 wants antigravity && say "Antigravity: start a new conversation (CLI: check with /hooks; IDE: … > Customizations > Hooks)."
 say "WhileAgent opens by itself when an agent works for more than 15 seconds."
 say "Home screen any time: http://127.0.0.1:8777  ·  settings: $STATE/config.json"
-say "Undo: sh $SRC/install.sh --uninstall"
+say "To remove it later: sh $SRC/uninstall.sh   (or /whileagent:uninstall in Claude Code)"
