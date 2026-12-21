@@ -36,26 +36,37 @@ def reply(agent: str, event: str):
 
 
 def read_payload(timeout: float = 2.0) -> bytes:
-    """Read the hook JSON from stdin. Some Windows hosts never close stdin, so don't wait forever."""
+    """Read the hook JSON from stdin. Some Windows hosts (Cursor) never close stdin: stop as soon as a complete
+    JSON message has arrived, and in any case after `timeout`, so the hook isn't killed while waiting."""
     try:
         if sys.stdin is None or sys.stdin.isatty():
             return b""
+        fd = sys.stdin.fileno()
     except Exception:
         return b""
-    chunks: list[bytes] = []
+    buf = bytearray()
     done = threading.Event()
 
     def reader():
         try:
-            chunks.append(sys.stdin.buffer.read() or b"")
+            while True:
+                chunk = os.read(fd, 65536)
+                if not chunk:                # input closed: the normal case on macOS/Linux
+                    break
+                buf.extend(chunk)
+                try:
+                    json.loads(buf)
+                    break                    # a whole message: don't wait for the input to close
+                except ValueError:
+                    continue                 # not complete yet
         except Exception:
-            chunks.append(b"")
+            pass
         finally:
             done.set()
 
     threading.Thread(target=reader, daemon=True).start()
     done.wait(timeout)
-    return chunks[0] if chunks else b""
+    return bytes(buf)
 
 
 def request(method: str, path: str, body: bytes = b"", timeout: float = 1.0) -> int:

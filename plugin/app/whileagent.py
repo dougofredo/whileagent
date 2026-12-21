@@ -325,6 +325,7 @@ class Handler(BaseHTTPRequestHandler):
             self.ctl.show(force_focus=True)
             return self.reply(204)
         if u.path == "/window/hide":
+            self.ctl.dismissed = True        # you closed it: don't re-arm until this stretch of work ends
             self.ctl.hide()
             return self.reply(204)
         if u.path == "/config":
@@ -531,6 +532,7 @@ class WindowControl:
         self.snooze_until = 0.0              # "don't pop up" until this time
         self.show_timer: threading.Timer | None = None
         self.hide_timer: threading.Timer | None = None
+        self.dismissed = False               # closed by you while agents work: no re-arming until they stop
         self.hwnd: int | None = None         # Windows: the native window, shown/hidden through Win32 (winwindow.py)
         self.placed = False
 
@@ -651,8 +653,8 @@ class WindowControl:
             self.show()
 
     def ensure_popup(self):
-        """Arm the popup if an agent is working and the window is hidden."""
-        if self.state and self.state.working:
+        """Arm the popup if an agent is working and the window is hidden (unless you closed it during this work)."""
+        if self.state and self.state.working and not self.dismissed:
             self.on_change(True)
 
     def on_change(self, working: bool):
@@ -663,6 +665,7 @@ class WindowControl:
                 self.show_timer.daemon = True
                 self.show_timer.start()
         else:
+            self.dismissed = False
             self._cancel("show_timer")   # finished before the delay: never pop up
             # Hide again only if you weren't using it: if you clicked into WhileAgent, it stays (Esc to leave).
             if self.visible and not self.pinned and not self._we_are_active():

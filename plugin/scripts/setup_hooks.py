@@ -138,7 +138,8 @@ def is_ours(cmd: str) -> bool:
 def command(agent: str, event: str) -> str:
     cmd = f'{PYTHON} "{LAUNCHER}" {event} {agent}'
     # Cursor on Windows runs hooks in PowerShell; cmd /c is the form that reliably starts there.
-    return f"cmd /c {cmd}" if os.name == "nt" else cmd
+    # Only for Cursor: other agents may use Git Bash, which would turn "/c" into a path.
+    return f"cmd /c {cmd}" if os.name == "nt" and agent == "cursor" else cmd
 
 
 def load(path: Path) -> dict:
