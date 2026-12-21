@@ -118,8 +118,14 @@ function Install-WhileAgent {
             if ($LASTEXITCODE -ne 0) { Say 'update failed (see above); continuing with the copy you have' }
             Remove-Item Env:WHILEAGENT_COMMAND
         } elseif (Has 'git') {
+            # A leftover folder without WhileAgent in it (e.g. half-deleted): git clone needs an empty place.
+            if (Test-Path $Src) { Remove-Item -Recurse -Force $Src }
             Say "downloading to $Src (git)"
-            if (-not (Quiet 'git' @('clone', '--quiet', '--depth', '1', $Repo, $Src))) { Say "git clone of $Repo failed"; return }
+            $ErrorActionPreference = 'Continue'
+            & git clone --quiet --depth 1 $Repo $Src
+            $ok = ($LASTEXITCODE -eq 0)
+            $ErrorActionPreference = 'Stop'
+            if (-not $ok) { Say "git clone of $Repo failed (see above)"; return }
         } else {
             Say "downloading to $Src"
             $tmp = Join-Path $State ('download-' + [guid]::NewGuid().ToString('N'))

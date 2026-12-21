@@ -191,16 +191,35 @@ def uninstall(purge: bool):
             if item.name in keep:
                 continue
             if item.is_dir() and not item.is_symlink():
-                shutil.rmtree(item, ignore_errors=True)
+                rmtree(item)
             else:
                 item.unlink(missing_ok=True)
         if not keep:
-            shutil.rmtree(STATE, ignore_errors=True)
+            rmtree(STATE)
             print(f"✓ deleted {STATE}")
         else:
             print(f"✓ cleaned {STATE}: kept your settings and progress ({', '.join(keep)})")
             print("  To delete those too, add --purge (or delete the folder: "
                   + (f"Remove-Item -Recurse {STATE})" if WINDOWS else "rm -rf ~/.whileagent)"))
+
+
+def rmtree(path: Path) -> None:
+    """Delete a folder, read-only files included (git makes its files read-only on Windows: a plain
+    shutil.rmtree would skip them and leave a half-deleted folder behind)."""
+    import stat
+
+    def retry(func, p, _exc):
+        if func not in (os.unlink, os.remove, os.rmdir):
+            return                               # (e.g. a folder it couldn't open: nothing to retry)
+        try:
+            os.chmod(p, stat.S_IWRITE | stat.S_IREAD)
+            func(p)
+        except Exception:
+            pass
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=retry)
+    else:
+        shutil.rmtree(path, onerror=retry)
 
 
 def stop_app() -> bool:
@@ -230,11 +249,13 @@ def download(dest: Path) -> None:
         if venv.is_dir():
             shutil.move(str(venv), str(top / "plugin" / "app" / ".venv"))
         old = dest.with_name(dest.name + ".old")
-        shutil.rmtree(old, ignore_errors=True)
+        if old.exists():
+            rmtree(old)
         if dest.exists():
             dest.rename(old)
         shutil.move(str(top), str(dest))
-        shutil.rmtree(old, ignore_errors=True)
+        if old.exists():
+            rmtree(old)
 
 
 def update() -> int:
