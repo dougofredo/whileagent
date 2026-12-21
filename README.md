@@ -3,7 +3,7 @@
 # WhileAgent
 
 A small popup with a quick game, a coding quiz or flashcards while your coding agent works: Claude Code,
-Cursor, Codex, Copilot CLI, Factory Droid or Antigravity. It appears after 15 seconds of work (quick answers
+Cursor, Codex, Copilot CLI, Factory Droid or Antigravity. It appears after 5 seconds of work (quick answers
 never pop up), stays on top without stealing your typing, and hides when the agent is done or needs you.
 
 **Website, docs and a playable applet library: [whileagent.app](https://whileagent.app)**
@@ -64,7 +64,7 @@ Don't pop up for 1 hour, Settings… and Quit.
 (live for turns still running; time spent waiting on your approval doesn't count). Kept locally in `~/.whileagent/whileagent.db`.
 
 **Settings:** the Settings page (or Settings… in the menu) edits `~/.whileagent/config.json`:
-`{"delay": 15, "idle": 3, "focus": false, "menubar": true, "hidden": [], "pick": "last", "labels": false}`. `hidden`: applets you switched off.
+`{"delay": 5, "idle": 3, "focus": false, "menubar": true, "hidden": [], "pick": "last", "labels": false}`. `hidden`: applets you switched off.
 `labels`: names under the sidebar icons (off by default; hover an icon for its name).
 `pick`: what opens while you wait: `"last"` (your last game) or `"smart"` (a Health break if one is due, else Flashcards
 if you haven't done 10 cards today, else your last game). `delay`: seconds of agent work before it appears;

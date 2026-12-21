@@ -11,8 +11,8 @@ The window appears once a session has been working for `delay` seconds (so quick
 answers don't flash a popup) and hides when no session is working. Applets inside
 (web/applets/*) get "play" / "pause" messages from the shell page (web/shell/).
 
-Settings live in ~/.whileagent/config.json, e.g. {"delay": 15, "focus": false, "idle": 3}:
-  delay  seconds of work before the window appears (default 15)
+Settings live in ~/.whileagent/config.json, e.g. {"delay": 5, "focus": false, "idle": 3}:
+  delay  seconds of work before the window appears (default 5)
   focus  true = take keyboard focus when appearing; false (default) = appear on top
          without interrupting your typing; click the window to play
 
@@ -55,7 +55,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png",
          ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".wav": "audio/wav"}
 HIDE_DELAY = 1.6  # seconds the "done" card stays up before the window hides
-DEFAULTS = {"delay": 15, "focus": False, "idle": 3, "menubar": True, "hidden": [], "pick": "last", "labels": False}   # idle: seconds without typing before the popup may appear (0 = off)
+DEFAULTS = {"delay": 5, "focus": False, "idle": 3, "menubar": True, "hidden": [], "pick": "last", "labels": False}   # idle: seconds without typing before the popup may appear (0 = off)
 CONTROL_HEADER = "X-WhileAgent"   # required on every POST: pages from other origins can't send it without our consent
 
 
@@ -166,7 +166,7 @@ class State:
         self.decks = Decks(db)
         self.on_change = on_change
         self.shown = shown                   # () -> is the window visible?
-        self.delay = 15.0                    # seconds of work before showing the game
+        self.delay = 5.0                     # seconds of work before showing the game
         self.snoozed_until = lambda: 0.0     # set by main(): when popups resume
         threading.Thread(target=self._sweep, daemon=True).start()
 
@@ -661,7 +661,7 @@ class WindowControl:
         if working:
             self._cancel("hide_timer")
             if not self.visible and not self.show_timer:
-                self.show_timer = threading.Timer(float(self.config.get("delay", 15)), self._show_when_idle)
+                self.show_timer = threading.Timer(float(self.config.get("delay", 5)), self._show_when_idle)
                 self.show_timer.daemon = True
                 self.show_timer.start()
         else:

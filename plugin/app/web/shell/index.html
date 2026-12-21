@@ -274,7 +274,7 @@ const PLAYABLE = (a) => a.kind === 'game' || a.kind === 'learn' || !SECTION[a.ki
 // Health's habits and default cooldowns (minutes); the applet has the same list (applets/health/habits.js)
 const HEALTH = { eyes: 20, breathe: 30, stretch: 40, water: 45, stand: 60 };
 
-let state = { working: false, reason: 'idle', since: null, project: '', delay: 15, list: [] };
+let state = { working: false, reason: 'idle', since: null, project: '', delay: 5, list: [] };
 let clockSkew = 0, applets = [], current = null, lastDone = null;
 let hidden = new Set();      // applets switched off in Settings
 let view = 'home';            // home | games | learn | today | settings | applet
