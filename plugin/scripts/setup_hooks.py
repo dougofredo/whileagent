@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -143,7 +144,8 @@ runpy.run_path(str(hook), run_name="__main__")
 
 
 def is_ours(cmd: str) -> bool:
-    return MARK in cmd.replace("\\", "/")
+    # Any run of / or \ counts as one separator: Windows paths, and the doubled \\ they get inside JSON text.
+    return MARK in re.sub(r"[\\/]+", "/", cmd)
 
 
 def timeout(event: str) -> int:
