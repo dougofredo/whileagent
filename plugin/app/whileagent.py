@@ -316,6 +316,10 @@ class Handler(BaseHTTPRequestHandler):
             agent = (urllib.parse.parse_qs(u.query).get("agent") or [""])[0][:20]
             event = u.path.split("/")[2]
             self.state.hook(event, payload, agent)
+            # A new prompt is a new wait: closing the popup during the previous turn should not
+            # keep it hidden. Tool events still respect that close, so the window stays away until then.
+            if event == "start":
+                self.ctl.dismissed = False
             # A missed stop can leave a session working with the window hidden. The next prompt or
             # tool event must be able to arm the popup again, even though "anyone working" did not flip.
             if event in ("start", "working"):
@@ -649,7 +653,7 @@ class WindowControl:
         need = float(self.config.get("idle", 3) or 0)
         while need and self.state and self.state.working and self.show_timer and input_idle_seconds() < need:
             time.sleep(0.5)
-        if (self.state is None or self.state.working) and not self.snoozed:
+        if (self.state is None or self.state.working) and not self.snoozed and not self.dismissed:
             self.show()
 
     def ensure_popup(self):
@@ -746,6 +750,7 @@ def main():
     ctl.window, ctl.visible = win, a.show
 
     def closing():
+        ctl.dismissed = True   # same as the hide button: stay closed until the next prompt
         ctl.hide()     # closing just hides; quit with /whileagent:off
         return False
 
