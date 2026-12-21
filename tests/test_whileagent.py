@@ -192,7 +192,7 @@ class Control(Home):
         text = cmd.read_text(encoding="utf-8")
         self.assertIn("made by WhileAgent's installer", text)
         if WINDOWS:
-            self.assertIn("& exit /b", text)                  # no "batch file cannot be found" after uninstall
+            self.assertNotIn("exit /b", text.splitlines()[-1])  # it makes cmd re-read the (deleted) file
         r = run([SCRIPTS / "ctl.py", "uninstall"], self.home, WHILEAGENT_PORT=str(free_port()))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertFalse(cmd.exists())

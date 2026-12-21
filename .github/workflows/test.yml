@@ -58,6 +58,8 @@ jobs:
           & $cmd status
           if ($LASTEXITCODE -ne 0) { throw "whileagent status failed" }
           & $cmd uninstall
+          if ($LASTEXITCODE -ne 0) { throw "whileagent uninstall failed (exit $LASTEXITCODE)" }
+          Start-Sleep -Seconds 5                    # the command file is deleted once the command has finished
           foreach ($f in $files) {
             if ((Test-Path $f) -and (Select-String -Path $f -Pattern whileagent -Quiet)) { throw "WhileAgent hooks left in $f" }
           }

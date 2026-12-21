@@ -361,8 +361,7 @@ if not exist "{ctl}" (
   exit /b 1
 )
 set WHILEAGENT_COMMAND=whileagent
-rem "& exit /b" on the same line: after "whileagent uninstall" deletes this file, cmd must not read it again.
-"{sys.executable}" "{ctl}" %* & exit /b
+"{sys.executable}" "{ctl}" %*
 """, encoding="utf-8")
     else:
         COMMAND.write_text(f"""#!/bin/sh
@@ -383,12 +382,24 @@ WHILEAGENT_COMMAND=whileagent exec python3 "$CTL" "$@"
 
 def remove_command() -> bool:
     try:
-        if COMMAND.exists() and COMMAND_MARK in COMMAND.read_text(errors="replace"):
-            COMMAND.unlink()
+        if not (COMMAND.exists() and COMMAND_MARK in COMMAND.read_text(errors="replace")):
+            return False
+        if WINDOWS and os.environ.get("WHILEAGENT_COMMAND"):
+            # We are running *from* whileagent.cmd: Windows re-reads a batch file while it runs, so deleting it
+            # now ends in "The batch file cannot be found" (and exit code 1). Delete it once the command is done.
+            # A hidden console shared with ping (not "detached": that opens a visible console for ping).
+            later = ["cmd", "/d", "/c", f'ping -n 3 127.0.0.1 >nul & del /f /q "{COMMAND}"']
+            io = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+            NO_WINDOW, NEW_GROUP, BREAKAWAY = 0x08000000, 0x00000200, 0x01000000
+            try:
+                subprocess.Popen(later, creationflags=NO_WINDOW | NEW_GROUP | BREAKAWAY, **io)
+            except OSError:                  # the job doesn't allow breaking away
+                subprocess.Popen(later, creationflags=NO_WINDOW | NEW_GROUP, **io)
             return True
+        COMMAND.unlink()
+        return True
     except OSError:
-        pass
-    return False
+        return False
 
 
 HELP = """WhileAgent: a quick game or a few flashcards while your coding agent works.
