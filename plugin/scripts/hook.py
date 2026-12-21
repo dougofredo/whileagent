@@ -46,11 +46,11 @@ def request(method: str, path: str, body: bytes = b"", timeout: float = 1.0) -> 
         return 0
 
 
-def log(agent: str, event: str):
+def log(agent: str, event: str, note: str = ""):
     """A short local log of hook events (helps check what each agent sends)."""
     f = STATE / "hooks.log"
     with f.open("a", encoding="utf-8") as out:
-        out.write(f"{time.strftime('%H:%M:%S')} {agent} {event}\n")
+        out.write(f"{time.strftime('%H:%M:%S')} {agent} {event}{'  ' + note if note else ''}\n")
     if f.stat().st_size > 40_000:            # ~500+ lines: keep the last 200
         lines = f.read_text(encoding="utf-8", errors="replace").splitlines()[-200:]
         f.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -93,6 +93,24 @@ def started_with_plugin_dir() -> bool:
     return False
 
 
+def from_cursor(payload: bytes) -> bool:
+    """Cursor also loads Claude Code plugins, so the plugin's own hooks (agent 'claude') run in Cursor too.
+    Cursor's payload carries cursor_version / conversation_id; Claude Code's doesn't."""
+    try:
+        data = json.loads(payload or b"{}")
+    except ValueError:
+        data = {}
+    # (Not the environment: 'claude' started in Cursor's terminal inherits Cursor's variables.)
+    return isinstance(data, dict) and ("cursor_version" in data or ("conversation_id" in data and "session_id" not in data))
+
+
+def cursor_hooks_installed() -> bool:
+    try:
+        return "whileagent" in (Path.home() / ".cursor" / "hooks.json").read_text(encoding="utf-8").lower()
+    except OSError:
+        return False
+
+
 def main(argv: list[str]) -> None:
     event = argv[1] if len(argv) > 1 else ""
     agent = argv[2] if len(argv) > 2 else "claude"
@@ -103,6 +121,12 @@ def main(argv: list[str]) -> None:
     try:
         if (STATE / "off").exists():
             return
+        if agent == "claude" and from_cursor(payload):
+            if cursor_hooks_installed():    # Cursor runs WhileAgent's own Cursor hooks too: count each event once
+                STATE.mkdir(parents=True, exist_ok=True)
+                log("claude-plugin", event, "(run by Cursor: skipped, its Cursor hooks report it)")
+                return
+            agent = "cursor"                 # the Claude plugin's hooks, run by Cursor: it's Cursor working
         if agent == "claude" and claude_uninstalled():
             return                           # a Claude session opened before you uninstalled: stay gone
         if not (STATE / "root").exists() and event not in ("session", "start"):

@@ -1,6 +1,6 @@
 {
   "name": "whileagent",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "A popup with a quick game or flashcards while Claude works. Appears after 15s of work, hides when Claude is done or needs you.",
   "keywords": ["game", "flashcards", "learning", "waiting", "hooks"]
 }
