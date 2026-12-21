@@ -111,6 +111,20 @@ def cursor_hooks_installed() -> bool:
         return False
 
 
+def should_record_root() -> bool:
+    """~/.whileagent/root says which WhileAgent copy other agents' hooks run. A copy set up on purpose (a git
+    folder, ~/.whileagent/src from the installer) stays recorded: Claude's plugin hooks don't take it over. They
+    record themselves only when nothing usable is recorded, or to move from one Claude plugin version to another."""
+    try:
+        cur = (STATE / "root").read_text(encoding="utf-8").strip()
+    except OSError:
+        return True
+    if not cur or not Path(cur, "scripts", "hook.py").is_file():
+        return True
+    in_plugin_cache = "/plugins/cache/" in cur.replace("\\", "/")
+    return in_plugin_cache and Path(cur).resolve() != HERE.parent.resolve()
+
+
 def main(argv: list[str]) -> None:
     event = argv[1] if len(argv) > 1 else ""
     agent = argv[2] if len(argv) > 2 else "claude"
@@ -136,7 +150,8 @@ def main(argv: list[str]) -> None:
         if event in ("session", "start"):
             # Remember where the plugin lives (other agents' hooks find it through ~/.whileagent/root),
             # and start the app in the background if it isn't running.
-            (STATE / "root").write_text(str(HERE.parent) + "\n", encoding="utf-8")
+            if should_record_root():
+                (STATE / "root").write_text(str(HERE.parent) + "\n", encoding="utf-8")
             if request("GET", "/health", timeout=0.3) != 200:
                 sys.path.insert(0, str(HERE))
                 import ctl
