@@ -35,6 +35,22 @@ COMMAND = Path.home() / ".local" / "bin" / ("whileagent.cmd" if WINDOWS else "wh
 COMMAND_MARK = "whileagent command, made by WhileAgent's installer"
 REPO = os.environ.get("WHILEAGENT_REPO") or "https://github.com/dougofredo/whileagent"
 SRC = STATE / "src"                                          # where the installers put WhileAgent
+# Installed copies follow GitHub releases (WHILEAGENT_CHANNEL=main: the latest commit instead).
+# A development folder (any git folder other than ~/.whileagent/src) always just does git pull.
+CHANNEL = os.environ.get("WHILEAGENT_CHANNEL") or "release"
+
+
+def latest_release() -> str | None:
+    """The newest release tag on GitHub (e.g. v0.2.0), or None if there is none or GitHub can't be reached."""
+    slug = REPO.rstrip("/").removeprefix("https://github.com/")
+    req = urllib.request.Request(f"https://api.github.com/repos/{slug}/releases/latest",
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "whileagent"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            tag = json.load(r).get("tag_name")
+        return tag if isinstance(tag, str) and tag else None
+    except (OSError, ValueError):
+        return None
 
 
 def utf8_output() -> None:
@@ -233,10 +249,10 @@ def stop_app() -> bool:
     return True
 
 
-def download(dest: Path) -> None:
-    """Fetch the latest WhileAgent from GitHub as a zip (no git needed) into dest, replacing what is there.
-    The app's Python environment (.venv) is carried over, so nothing has to be reinstalled."""
-    url = f"{REPO}/archive/refs/heads/main.zip"
+def download(dest: Path, tag: str | None = None) -> None:
+    """Fetch WhileAgent from GitHub as a zip (no git needed) into dest, replacing what is there: the release
+    `tag`, or the latest commit on main. The app's Python environment (.venv) is carried over."""
+    url = f"{REPO}/archive/refs/tags/{tag}.zip" if tag else f"{REPO}/archive/refs/heads/main.zip"
     with tempfile.TemporaryDirectory(dir=STATE) as tmp:
         zpath = Path(tmp) / "whileagent.zip"
         with urllib.request.urlopen(url, timeout=60) as r, open(zpath, "wb") as out:
@@ -244,7 +260,7 @@ def download(dest: Path) -> None:
         with zipfile.ZipFile(zpath) as z:
             z.extractall(tmp)
         top = next(p for p in Path(tmp).iterdir() if p.is_dir() and (p / "plugin" / "scripts" / "ctl.py").is_file())
-        (top / ".whileagent-download").write_text(f"{url}\n{time.strftime('%Y-%m-%d %H:%M')}\n", encoding="utf-8")
+        (top / ".whileagent-download").write_text(f"{tag or 'main'}\n{url}\n{time.strftime('%Y-%m-%d %H:%M')}\n", encoding="utf-8")
         venv = dest / "plugin" / "app" / ".venv"
         if venv.is_dir():
             shutil.move(str(venv), str(top / "plugin" / "app" / ".venv"))
@@ -258,32 +274,68 @@ def download(dest: Path) -> None:
             rmtree(old)
 
 
+def git_out(git: str, repo: Path, *args: str) -> tuple[int, str]:
+    r = subprocess.run([git, "-C", str(repo), *args], capture_output=True, text=True)
+    return r.returncode, (r.stdout.strip() or r.stderr.strip())
+
+
 def update() -> int:
-    """Get the latest WhileAgent: git pull for a git folder, a fresh download for a downloaded copy."""
+    """Get the latest WhileAgent. An installed copy (~/.whileagent/src) moves to the newest GitHub release
+    (git or download); a development folder does git pull."""
     repo = HERE.parent.parent                    # .../whileagent  (HERE is .../whileagent/plugin/scripts)
     is_repo = (repo / "plugin" / ".claude-plugin" / "plugin.json").is_file()
     if not is_repo:
         print("This copy is Claude Code's plugin: Claude Code updates it.\n"
               "  claude plugin marketplace update whileagent, then start a new Claude session.")
         return 0
-    was_running = stop_app()
+    installed = repo.resolve() == SRC.resolve()
+    tag = latest_release() if installed and CHANNEL == "release" else None
+    if installed and CHANNEL == "release" and not tag:
+        print("  (no release found on GitHub, or GitHub unreachable: using the latest commit)")
+    git = shutil.which("git")
     if (repo / ".git").exists():
-        git = shutil.which("git")
         if not git:
             print(f"! {repo} is a git folder but git isn't installed: update it with git, or reinstall.")
             return 1
-        r = subprocess.run([git, "-C", str(repo), "pull", "--ff-only"], capture_output=True, text=True)
-        if r.returncode != 0:
-            print(f"! git pull failed in {repo}:\n{(r.stderr or r.stdout).strip()}")
-            return 1
-        print(f"✓ updated {repo} (git pull)")
+        if tag:
+            code, current = git_out(git, repo, "describe", "--tags", "--exact-match")
+            if code == 0 and current == tag:
+                print(f"✓ already the latest release ({tag})")
+                return 0
+            was_running = stop_app()
+            code, msg = git_out(git, repo, "fetch", "--quiet", "--depth", "1", "origin", f"refs/tags/{tag}:refs/tags/{tag}")
+            if code == 0:
+                code, msg = git_out(git, repo, "checkout", "--quiet", tag)
+            if code != 0:
+                print(f"! could not move {repo} to {tag}:\n{msg}")
+                return 1
+            print(f"✓ updated to {tag}")
+        else:
+            was_running = stop_app()
+            code, branch = git_out(git, repo, "symbolic-ref", "-q", "--short", "HEAD")
+            if code != 0 and installed:          # a release checkout, following main again: back onto main
+                code, msg = git_out(git, repo, "fetch", "--quiet", "--depth", "1", "origin", "main")
+                if code == 0:
+                    code, msg = git_out(git, repo, "checkout", "--quiet", "-B", "main", "FETCH_HEAD")
+            else:
+                code, msg = git_out(git, repo, "pull", "--ff-only")
+            if code != 0:
+                print(f"! git pull failed in {repo}:\n{msg}")
+                return 1
+            print(f"✓ updated {repo} (latest commit)")
     else:
+        marker = repo / ".whileagent-download"
+        have = marker.read_text(encoding="utf-8").split("\n", 1)[0] if marker.is_file() else ""
+        if tag and have == tag:
+            print(f"✓ already the latest release ({tag})")
+            return 0
+        was_running = stop_app()
         try:
-            download(repo)
+            download(repo, tag)
         except (OSError, StopIteration, zipfile.BadZipFile) as e:
             print(f"! could not download the update: {e}")
             return 1
-        print(f"✓ downloaded the latest WhileAgent to {repo}")
+        print(f"✓ downloaded WhileAgent {tag or '(latest commit)'} to {repo}")
     claude = shutil.which("claude")
     if claude:
         subprocess.run([claude, "plugin", "marketplace", "update", "whileagent"], capture_output=True, timeout=60)

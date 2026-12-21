@@ -1,6 +1,7 @@
 <p align="center"><img src="assets/brand/icon-animated.svg" width="112" alt="WhileAgent kite logo"></p>
 
 # WhileAgent
+[![test](https://github.com/dougofredo/whileagent/actions/workflows/test.yml/badge.svg)](https://github.com/dougofredo/whileagent/actions/workflows/test.yml)
 
 A small popup with a quick game, a coding quiz or flashcards while your coding agent works: Claude Code,
 Cursor, Codex, Copilot CLI, Factory Droid or Antigravity. It appears after 5 seconds of work (quick answers
@@ -26,7 +27,8 @@ irm https://whileagent.app/install.ps1 | iex
   (see [Other agents](#other-agents)). Your own hooks are kept and a backup is saved.
 - Installs [uv](https://docs.astral.sh/uv/) if you don't have it. Needs `python3` (built into macOS; on Windows the
   installer uses your Python, or installs one through uv).
-- Run it again, or `whileagent update`, to get the latest version.
+- Run it again, or `whileagent update`, to get the latest **release** (set `WHILEAGENT_CHANNEL=main` to follow
+  the latest commit instead; a development clone always just does `git pull`).
 
 Options: `sh install.sh cursor` (only some agents; Windows:
 `& ([scriptblock]::Create((irm https://whileagent.app/install.ps1))) cursor`). To remove it, see [Uninstall](#uninstall).

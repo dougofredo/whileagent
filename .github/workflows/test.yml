@@ -1,0 +1,64 @@
+# Tests on macOS, Linux and Windows for every push and pull request, and for release tags (v*).
+# 1. the unit tests (tests/test_whileagent.py), including a real start of the app
+# 2. a real install -> status -> uninstall round trip with the installer of each system
+name: test
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Install round trip (macOS, Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -eux
+          sh install.sh cursor codex antigravity
+          grep -q whileagent ~/.cursor/hooks.json
+          grep -q whileagent ~/.codex/hooks.json
+          grep -q whileagent ~/.gemini/config/hooks.json
+          ~/.local/bin/whileagent status
+          ~/.local/bin/whileagent uninstall
+          if grep -qs whileagent ~/.cursor/hooks.json ~/.codex/hooks.json ~/.gemini/config/hooks.json; then
+            echo "WhileAgent hooks left behind"; exit 1
+          fi
+          test ! -e ~/.local/bin/whileagent
+
+      - name: Install round trip (Windows PowerShell 5.1, what users have)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 cursor codex antigravity
+          $files = "$HOME\.cursor\hooks.json", "$HOME\.codex\hooks.json", "$HOME\.gemini\config\hooks.json"
+          foreach ($f in $files) {
+            if (-not (Select-String -Path $f -Pattern whileagent -Quiet)) { throw "no WhileAgent hooks in $f" }
+          }
+          $cmd = "$HOME\.local\bin\whileagent.cmd"
+          if (-not (Test-Path $cmd)) { throw "whileagent.cmd missing" }
+          & $cmd status
+          if ($LASTEXITCODE -ne 0) { throw "whileagent status failed" }
+          & $cmd uninstall
+          foreach ($f in $files) {
+            if ((Test-Path $f) -and (Select-String -Path $f -Pattern whileagent -Quiet)) { throw "WhileAgent hooks left in $f" }
+          }
+          if (Test-Path $cmd) { throw "whileagent.cmd left behind" }

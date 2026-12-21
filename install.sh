@@ -17,6 +17,7 @@
 set -e
 
 REPO="${WHILEAGENT_REPO:-https://github.com/dougofredo/whileagent}"
+CHANNEL="${WHILEAGENT_CHANNEL:-release}"         # release: the newest GitHub release; main: the latest commit
 STATE="$HOME/.whileagent"
 say()  { printf '  %s\n' "$*"; }
 head() { printf '\n\033[1m%s\033[0m\n' "$*"; }
@@ -84,12 +85,24 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 # ---------------------------------------------------------------- get the code
+latest_tag() {                                   # newest release tag, or nothing
+  curl -fsSL "https://api.github.com/repos/${REPO#https://github.com/}/releases/latest" 2>/dev/null \
+    | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1
+}
 if [ "$SRC" = "$STATE/src" ]; then
   mkdir -p "$STATE"
-  if [ -d "$SRC/.git" ]; then
-    say "updating $SRC"; git -C "$SRC" pull --quiet --ff-only
+  if [ -f "$SRC/plugin/scripts/ctl.py" ]; then
+    say "updating $SRC"
+    WHILEAGENT_COMMAND=whileagent python3 "$SRC/plugin/scripts/ctl.py" update \
+      || git -C "$SRC" pull --quiet --ff-only       # (a copy from before 'update' existed)
   else
-    say "downloading to $SRC"; git clone --quiet --depth 1 "$REPO" "$SRC"
+    rm -rf "$SRC"                                  # a leftover without WhileAgent in it
+    TAG=""; [ "$CHANNEL" = "release" ] && TAG="$(latest_tag)"
+    if [ -n "$TAG" ]; then
+      say "downloading WhileAgent $TAG to $SRC"; git clone --quiet --depth 1 --branch "$TAG" "$REPO" "$SRC"
+    else
+      say "downloading to $SRC"; git clone --quiet --depth 1 "$REPO" "$SRC"
+    fi
   fi
 fi
 

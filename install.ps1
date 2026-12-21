@@ -25,6 +25,7 @@ function Install-WhileAgent {
     $env:PYTHONUTF8 = '1'; $env:PYTHONIOENCODING = 'utf-8'
 
     $Repo  = if ($env:WHILEAGENT_REPO) { $env:WHILEAGENT_REPO } else { 'https://github.com/dougofredo/whileagent' }
+    $Channel = if ($env:WHILEAGENT_CHANNEL) { $env:WHILEAGENT_CHANNEL } else { 'release' }   # or 'main': the latest commit
     $State = Join-Path $HOME '.whileagent'
     $Bin   = Join-Path $HOME '.local\bin'
     $LA    = $env:LOCALAPPDATA
@@ -117,31 +118,43 @@ function Install-WhileAgent {
             & $py $ctlInSrc update
             if ($LASTEXITCODE -ne 0) { Say 'update failed (see above); continuing with the copy you have' }
             Remove-Item Env:WHILEAGENT_COMMAND
-        } elseif (Has 'git') {
-            # A leftover folder without WhileAgent in it (e.g. half-deleted): git clone needs an empty place.
-            if (Test-Path $Src) { Remove-Item -Recurse -Force $Src }
-            Say "downloading to $Src (git)"
+        } else {
+          # The newest release (installed copies follow releases), or the latest commit if there's none.
+          $Tag = $null
+          if ($Channel -eq 'release') {
+              try {
+                  $slug = $Repo.TrimEnd('/') -replace '^https://github.com/', ''
+                  $Tag = (Invoke-RestMethod -UseBasicParsing -Headers @{ 'User-Agent' = 'whileagent' } -Uri "https://api.github.com/repos/$slug/releases/latest").tag_name
+              } catch { $Tag = $null }
+          }
+          # A leftover folder without WhileAgent in it (e.g. half-deleted): it has to go first.
+          if (Test-Path $Src) { Remove-Item -Recurse -Force $Src }
+          if (Has 'git') {
+            $label = if ($Tag) { "WhileAgent $Tag" } else { 'WhileAgent' }
+            Say "downloading $label to $Src (git)"
             $ErrorActionPreference = 'Continue'
-            & git clone --quiet --depth 1 $Repo $Src
+            if ($Tag) { & git clone --quiet --depth 1 --branch $Tag $Repo $Src } else { & git clone --quiet --depth 1 $Repo $Src }
             $ok = ($LASTEXITCODE -eq 0)
             $ErrorActionPreference = 'Stop'
             if (-not $ok) { Say "git clone of $Repo failed (see above)"; return }
-        } else {
-            Say "downloading to $Src"
+          } else {
+            $ref = if ($Tag) { "tags/$Tag" } else { 'heads/main' }
+            Say "downloading WhileAgent $(if ($Tag) { $Tag } else { '' }) to $Src"
             $tmp = Join-Path $State ('download-' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Force $tmp | Out-Null
             try {
                 $zip = Join-Path $tmp 'whileagent.zip'
-                Invoke-WebRequest -UseBasicParsing -Uri "$Repo/archive/refs/heads/main.zip" -OutFile $zip
+                Invoke-WebRequest -UseBasicParsing -Uri "$Repo/archive/refs/$ref.zip" -OutFile $zip
                 Expand-Archive -Path $zip -DestinationPath $tmp -Force
                 $top = Get-ChildItem $tmp -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'plugin\scripts\ctl.py') } | Select-Object -First 1
                 if (-not $top) { Say 'the download did not contain WhileAgent'; return }
-                Set-Content -Path (Join-Path $top.FullName '.whileagent-download') -Value "$Repo/archive/refs/heads/main.zip" -Encoding UTF8
-                if (Test-Path $Src) { Remove-Item -Recurse -Force $Src }
+                $first = if ($Tag) { $Tag } else { 'main' }
+                [IO.File]::WriteAllText((Join-Path $top.FullName '.whileagent-download'), "$first`n$Repo/archive/refs/$ref.zip`n")
                 Move-Item $top.FullName $Src
             } finally {
                 Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
             }
+          }
         }
     }
 

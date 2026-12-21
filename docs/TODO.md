@@ -31,6 +31,7 @@ Works on macOS with the ChatGPT app (tested 2026-12-21), so the hooks themselves
 - [ ] Confirm the window lands bottom-right at 125 % / 150 % display scaling.
 
 ## Release
-- [ ] GitHub Release v0.2.0 ("now on Windows").
+- [x] Tests on macOS, Linux, Windows (`.github/workflows/test.yml`); installers follow releases.
+- [ ] GitHub Release v0.2.0 (notes: `docs/release-notes/v0.2.0.md`).
 - [ ] Homebrew tap (`dougofredo/tap`), see `docs/homebrew.md`.
 - [ ] Demo GIF for the README and the website.
