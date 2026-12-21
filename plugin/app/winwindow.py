@@ -17,7 +17,7 @@ import os
 IS_WINDOWS = os.name == "nt"
 
 SW_HIDE, SW_SHOWNOACTIVATE, SW_SHOW = 0, 4, 5
-HWND_TOPMOST = -1
+HWND_TOPMOST = ctypes.c_void_p(-1)   # (HWND)-1, pointer-sized
 SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SWP_ASYNCWINDOWPOS = 0x1, 0x2, 0x10, 0x40, 0x4000
 SPI_GETWORKAREA = 0x30
 MARGIN = 16
@@ -31,8 +31,32 @@ class LASTINPUTINFO(ctypes.Structure):
     _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
 
 
+_U32 = None
+
+
 def _user32():
-    return ctypes.windll.user32  # type: ignore[attr-defined]
+    """user32 with every function's exact argument types declared. Without them, ctypes passes numbers as 32-bit
+    ints, and on 64-bit Windows a handle like HWND_TOPMOST (-1) arrives wrong: SetWindowPos then fails silently."""
+    global _U32
+    if _U32 is None:
+        from ctypes import wintypes as W
+        u = ctypes.windll.user32  # type: ignore[attr-defined]
+        u.SetWindowPos.argtypes = [W.HWND, W.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+        u.SetWindowPos.restype = W.BOOL
+        u.ShowWindowAsync.argtypes = [W.HWND, ctypes.c_int]
+        u.ShowWindowAsync.restype = W.BOOL
+        u.GetWindowRect.argtypes = [W.HWND, ctypes.POINTER(RECT)]
+        u.GetWindowRect.restype = W.BOOL
+        u.SystemParametersInfoW.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p, ctypes.c_uint]
+        u.SystemParametersInfoW.restype = W.BOOL
+        u.SetForegroundWindow.argtypes = [W.HWND]
+        u.SetForegroundWindow.restype = W.BOOL
+        u.GetForegroundWindow.argtypes = []
+        u.GetForegroundWindow.restype = W.HWND
+        u.GetLastInputInfo.argtypes = [ctypes.POINTER(LASTINPUTINFO)]
+        u.GetLastInputInfo.restype = W.BOOL
+        _U32 = u
+    return _U32
 
 
 def hwnd_of(window) -> int | None:
@@ -47,7 +71,8 @@ def place_bottom_right(hwnd: int) -> bool:
     try:
         u = _user32()
         work, win = RECT(), RECT()
-        if not u.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(work), 0) or not u.GetWindowRect(hwnd, ctypes.byref(win)):
+        if not u.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.cast(ctypes.byref(work), ctypes.c_void_p), 0) \
+                or not u.GetWindowRect(hwnd, ctypes.byref(win)):
             return False
         w, h = win.right - win.left, win.bottom - win.top
         x, y = max(work.left, work.right - w - MARGIN), max(work.top, work.bottom - h - MARGIN)
@@ -80,7 +105,7 @@ def hide(hwnd: int) -> bool:
 
 def is_foreground(hwnd: int) -> bool:
     try:
-        return _user32().GetForegroundWindow() == hwnd
+        return (_user32().GetForegroundWindow() or 0) == hwnd
     except Exception:
         return False
 

@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" session",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" session || python \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" session || py -3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" session",
             "timeout": 5
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" start",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" start || python \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" start || py -3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" start",
             "timeout": 5
           }
         ]
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" working",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" working || python \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" working || py -3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" working",
             "timeout": 5
           }
         ]
@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" input",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" input || python \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" input || py -3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" input",
             "timeout": 5
           }
         ]
@@ -50,7 +50,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" stop",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" stop || python \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" stop || py -3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" stop",
             "timeout": 5
           }
         ]
@@ -61,7 +61,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" end",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" end || python \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" end || py -3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\" end",
             "timeout": 5
           }
         ]
