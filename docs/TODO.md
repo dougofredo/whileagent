@@ -14,6 +14,14 @@ On Windows the log showed `start, stop, working, start, stop` within 18 s for on
 `Stop` between steps, WhileAgent hides the window and only shows it again after the delay. Check whether the
 popup stays up for a long task; if not, wait a few seconds after an Antigravity `stop` before hiding.
 
+### Codex on Windows (ChatGPT app): no hook events
+Hooks set up (`ctl.py setup codex`) and approved in Settings → Hooks (6 hooks), but no `codex` lines in
+hooks.log. Codex uses PowerShell (not WSL). Asking it to run a command failed with "Fatal error. Your Windows
+doesn't fully support CET. Please install all available Windows updates." This is Codex's own command runner,
+so its hooks probably can't start either. Next: Windows Update, or a Codex sandbox setting that avoids it,
+then retest. Confirmed 2026-12-21: the hook works by hand (`codex start` logged), and Codex fails on
+*any* command (`Get-Date`, same CET error). Not a WhileAgent bug: retest after Windows Update.
+
 ## Windows
 - [x] Antigravity on Windows: hooks fire (tested 2026-12-21).
 - [ ] PowerShell installer: `irm https://whileagent.app/install.ps1 | iex` (uv, the app, a `whileagent`
