@@ -52,16 +52,16 @@ Inside Claude Code the same things are `/whileagent:status`, `/whileagent:show`,
 
 This adds WhileAgent entries to `~/.cursor/hooks.json`, `~/.codex/hooks.json` and `~/.factory/` (Droid),
 and writes its own `~/.copilot/hooks/whileagent.json` for Copilot CLI (existing hooks are kept, a backup is saved, `/whileagent:unsetup` removes them).
-Codex asks you to trust new hooks once with `/hooks`.
+Codex asks you to approve new hooks once (ChatGPT app: Settings → Hooks; CLI: `/hooks`).
 
 | Agent  | Start              | Still working                           | Needs you           | Done   | Status |
 |--------|--------------------|-----------------------------------------|---------------------|--------|--------|
-| Claude | UserPromptSubmit   | PostToolUse                             | Notification        | Stop   | tested |
-| Cursor | beforeSubmitPrompt | afterShellExecution, afterFileEdit, afterMCPExecution, postToolUse | (none)  | stop, sessionEnd | tested (Cursor IDE) |
+| Claude | UserPromptSubmit   | PostToolUse                             | Notification        | Stop   | tested (macOS, Windows) |
+| Cursor | beforeSubmitPrompt | afterShellExecution, afterFileEdit, afterMCPExecution, postToolUse | (none)  | stop, sessionEnd | tested (Cursor IDE: macOS, Windows) |
 | Codex  | UserPromptSubmit   | PostToolUse                             | PermissionRequest   | Stop   | tested (macOS, ChatGPT app) |
 | Copilot CLI | userPromptSubmitted | postToolUse, postToolUseFailure    | permissionRequest   | agentStop | beta: simulated (from docs) |
 | Droid  | UserPromptSubmit   | PostToolUse                             | Notification        | Stop   | beta: simulated (from docs) |
-| Antigravity | PreInvocation | PostToolUse                         | PreToolUse(ask_question) | Stop (main conversation) | beta: simulated (from docs) |
+| Antigravity | PreInvocation | PostToolUse                         | PreToolUse(ask_question) | Stop (main conversation) | tested (Windows) |
 
 **Menu-bar icon (macOS):** the kite, idle · kite `0:42` while an agent works, its eyes blinking (`2 · 0:42` with
 several agents) · kite `🔔` needs you · kite `✓` just finished. Its menu lists each session and has Open WhileAgent, Next prompt…, Open in browser,
