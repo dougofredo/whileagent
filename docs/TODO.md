@@ -25,7 +25,8 @@ Works on macOS with the ChatGPT app (tested 2026-12-21), so the hooks themselves
 
 ## Windows
 - [x] Antigravity on Windows: hooks fire (tested 2026-12-21).
-- [ ] PowerShell installer written (`install.ps1`, `uninstall.ps1`, `whileagent update`): test on the PC.
+- [x] PowerShell installer: `install.ps1` works on the PC (2026-12-21).
+- [ ] Test `uninstall.ps1` again after the Windows-path fix (v0.1.10), and `whileagent update`.
 - [ ] Tray icon (the Windows counterpart of the macOS menu-bar kite): status, Pause, Show, Quit.
 - [ ] Confirm the window lands bottom-right at 125 % / 150 % display scaling.
 

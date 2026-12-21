@@ -332,7 +332,7 @@ def install(agent: str):
     if agent == "cursor":
         print("  Restart Cursor once so it loads the hooks.")
     if agent == "codex":
-        print("  Codex asks you to review new hooks once: run /hooks in Codex and trust them.")
+        print("  Codex asks you to approve new hooks once: app: Settings > Hooks; CLI: /hooks.")
 
 
 def remove(agent: str):
