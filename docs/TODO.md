@@ -21,6 +21,7 @@ doesn't fully support CET. Please install all available Windows updates." This i
 so its hooks probably can't start either. Next: Windows Update, or a Codex sandbox setting that avoids it,
 then retest. Confirmed 2026-12-21: the hook works by hand (`codex start` logged), and Codex fails on
 *any* command (`Get-Date`, same CET error). Not a WhileAgent bug: retest after Windows Update.
+Works on macOS with the ChatGPT app (tested 2026-12-21), so the hooks themselves are fine.
 
 ## Windows
 - [x] Antigravity on Windows: hooks fire (tested 2026-12-21).

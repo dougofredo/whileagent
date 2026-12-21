@@ -58,7 +58,7 @@ Codex asks you to trust new hooks once with `/hooks`.
 |--------|--------------------|-----------------------------------------|---------------------|--------|--------|
 | Claude | UserPromptSubmit   | PostToolUse                             | Notification        | Stop   | tested |
 | Cursor | beforeSubmitPrompt | afterShellExecution, afterFileEdit, afterMCPExecution, postToolUse | (none)  | stop, sessionEnd | tested (Cursor IDE) |
-| Codex  | UserPromptSubmit   | PostToolUse                             | PermissionRequest   | Stop   | simulated (from docs) |
+| Codex  | UserPromptSubmit   | PostToolUse                             | PermissionRequest   | Stop   | tested (macOS, ChatGPT app) |
 | Copilot CLI | userPromptSubmitted | postToolUse, postToolUseFailure    | permissionRequest   | agentStop | beta: simulated (from docs) |
 | Droid  | UserPromptSubmit   | PostToolUse                             | Notification        | Stop   | beta: simulated (from docs) |
 | Antigravity | PreInvocation | PostToolUse                         | PreToolUse(ask_question) | Stop (main conversation) | beta: simulated (from docs) |
