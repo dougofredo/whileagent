@@ -664,6 +664,13 @@ def hide_dock_icon():
 
 
 def main():
+    # Output goes to ~/.whileagent/app.log when the hook starts us. On Windows a file defaults to an old encoding
+    # (cp1252) with no "⏳": the first print would crash the app. UTF-8 everywhere, never failing on a character.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=PORT)
     ap.add_argument("--show", action="store_true", help="start with the window visible")

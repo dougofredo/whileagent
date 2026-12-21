@@ -70,14 +70,21 @@ def launch(quiet: bool = False) -> bool:
             print("WhileAgent needs uv (https://docs.astral.sh/uv/). Install it, then run /whileagent:on again.")
         return False
     STATE.mkdir(parents=True, exist_ok=True)
-    opts: dict = {}
-    if WINDOWS:
-        opts["creationflags"] = 0x00000008 | 0x00000200 | 0x08000000   # detached, own group, no console window
-    else:
-        opts["start_new_session"] = True
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
     with open(STATE / "app.log", "ab") as logf:
-        subprocess.Popen([uv, "run", "--quiet", "whileagent"], cwd=APP, stdin=subprocess.DEVNULL,
-                         stdout=logf, stderr=subprocess.STDOUT, close_fds=True, **opts)
+        args = dict(cwd=APP, stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT, close_fds=True, env=env)
+        cmd = [uv, "run", "--quiet", "whileagent"]
+        if not WINDOWS:
+            subprocess.Popen(cmd, start_new_session=True, **args)
+            return True
+        # Windows: a hidden console (CREATE_NO_WINDOW) that uv and Python share, so no console box flashes up
+        # ("detached" made Windows open a new, visible console for Python). Own process group, and out of the
+        # agent's job if allowed, so the app outlives the hook that started it.
+        NO_WINDOW, NEW_GROUP, BREAKAWAY = 0x08000000, 0x00000200, 0x01000000
+        try:
+            subprocess.Popen(cmd, creationflags=NO_WINDOW | NEW_GROUP | BREAKAWAY, **args)
+        except OSError:                      # the job doesn't allow breaking away
+            subprocess.Popen(cmd, creationflags=NO_WINDOW | NEW_GROUP, **args)
     return True
 
 
