@@ -309,7 +309,8 @@ if not exist "{ctl}" (
   exit /b 1
 )
 set WHILEAGENT_COMMAND=whileagent
-"{sys.executable}" "{ctl}" %*
+rem "& exit /b" on the same line: after "whileagent uninstall" deletes this file, cmd must not read it again.
+"{sys.executable}" "{ctl}" %* & exit /b
 """, encoding="utf-8")
     else:
         COMMAND.write_text(f"""#!/bin/sh
