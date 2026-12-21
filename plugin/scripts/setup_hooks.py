@@ -41,7 +41,9 @@ CURSOR = {                            # ~/.cursor/hooks.json (Cursor IDE and cur
         "afterShellExecution": "working",
         "afterFileEdit": "working",
         "afterMCPExecution": "working",
+        "postToolUse": "working",         # Grok Build / Cursor: every tool, not only shell, edits, MCP
         "stop": "stop",
+        "sessionEnd": "end",
     },
 }
 CODEX = {                             # ~/.codex/hooks.json (same shape as Claude Code's)
@@ -121,7 +123,7 @@ except Exception:
     event, agent = (sys.argv[1:] + ["", ""])[:2]
     if agent == "cursor" and event == "start":
         print('{"continue": true}')
-    elif agent == "antigravity":
+    elif agent in ("cursor", "antigravity"):
         print("{}")
     sys.exit(0)
 sys.argv[0] = str(hook)
@@ -134,7 +136,9 @@ def is_ours(cmd: str) -> bool:
 
 
 def command(agent: str, event: str) -> str:
-    return f'{PYTHON} "{LAUNCHER}" {event} {agent}'
+    cmd = f'{PYTHON} "{LAUNCHER}" {event} {agent}'
+    # Cursor on Windows runs hooks in PowerShell; cmd /c is the form that reliably starts there.
+    return f"cmd /c {cmd}" if os.name == "nt" else cmd
 
 
 def load(path: Path) -> dict:
@@ -306,6 +310,8 @@ def install(agent: str):
         hooks[theirs] = entries
     save(spec["file"], data)
     print(f"✓ {agent}: hooks added to {spec['file']}" + (" (beta)" if agent == "droid" else ""))
+    if agent == "cursor":
+        print("  Restart Cursor once so it loads the hooks.")
     if agent == "codex":
         print("  Codex asks you to review new hooks once: run /hooks in Codex and trust them.")
 

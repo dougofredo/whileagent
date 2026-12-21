@@ -126,6 +126,16 @@ FORGET_DONE_AFTER = 60 * 60  # finished sessions drop off the list after this
 CHECKPOINT_SILENCE = 10 * 60  # while working, time is saved as it goes, but not past this long without any event
 
 
+def fs_path(value) -> str | None:
+    """Cursor on Windows may send workspace roots as /c:/Users/...; turn those into C:/Users/..."""
+    if not value:
+        return None
+    text = str(value)
+    if len(text) >= 3 and text[0] == "/" and text[2] == ":":
+        return text[1:]
+    return text
+
+
 def needs_you(payload: dict, state: str | None) -> bool:
     """Is this notification really asking for you? Claude Code sends its Notification hook both for
     questions that block it (approve a command, answer a question) and for reminders that don't:
@@ -207,7 +217,7 @@ class State:
         # Claude/Codex send session_id; Cursor uses conversation_id.
         sid = str(payload.get("session_id") or payload.get("conversation_id") or payload.get("sessionId")
                   or payload.get("conversationId") or f"{agent}-default")
-        cwd = payload.get("cwd") or (payload.get("workspace_roots") or payload.get("workspacePaths") or [None])[0]
+        cwd = fs_path(payload.get("cwd") or (payload.get("workspace_roots") or payload.get("workspacePaths") or [None])[0])
         # Antigravity subagents: count their activity toward the top-level conversation, ignore their stops.
         root = payload.get("rootConversationId")
         if root and str(root) != sid:
@@ -304,7 +314,12 @@ class Handler(BaseHTTPRequestHandler):
             except json.JSONDecodeError:
                 payload = {}
             agent = (urllib.parse.parse_qs(u.query).get("agent") or [""])[0][:20]
-            self.state.hook(u.path.split("/")[2], payload, agent)
+            event = u.path.split("/")[2]
+            self.state.hook(event, payload, agent)
+            # A missed stop can leave a session working with the window hidden. The next prompt or
+            # tool event must be able to arm the popup again, even though "anyone working" did not flip.
+            if event in ("start", "working"):
+                self.ctl.ensure_popup()
             return self.reply(204)
         if u.path == "/window/show":
             self.ctl.show(force_focus=True)
@@ -567,7 +582,12 @@ class WindowControl:
     def show(self, force_focus: bool = False):
         self._cancel("show_timer")
         self._cancel("hide_timer")
-        if self.window is None or self.visible:
+        if self.visible:
+            return
+        if self.window is None:              # GUI not ready yet: try again shortly
+            self.show_timer = threading.Timer(0.5, self._show_when_idle)
+            self.show_timer.daemon = True
+            self.show_timer.start()
             return
         self.prev_app = self._frontmost() or self.prev_app
         h = self._win()
@@ -629,6 +649,11 @@ class WindowControl:
             time.sleep(0.5)
         if (self.state is None or self.state.working) and not self.snoozed:
             self.show()
+
+    def ensure_popup(self):
+        """Arm the popup if an agent is working and the window is hidden."""
+        if self.state and self.state.working:
+            self.on_change(True)
 
     def on_change(self, working: bool):
         if working:

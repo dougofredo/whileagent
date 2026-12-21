@@ -49,7 +49,7 @@ Codex asks you to trust new hooks once with `/hooks`.
 | Agent  | Start              | Still working                           | Needs you           | Done   | Status |
 |--------|--------------------|-----------------------------------------|---------------------|--------|--------|
 | Claude | UserPromptSubmit   | PostToolUse                             | Notification        | Stop   | tested |
-| Cursor | beforeSubmitPrompt | afterShellExecution, afterFileEdit, afterMCPExecution | (none)  | stop   | tested (Cursor IDE) |
+| Cursor | beforeSubmitPrompt | afterShellExecution, afterFileEdit, afterMCPExecution, postToolUse | (none)  | stop, sessionEnd | tested (Cursor IDE) |
 | Codex  | UserPromptSubmit   | PostToolUse                             | PermissionRequest   | Stop   | simulated (from docs) |
 | Copilot CLI | userPromptSubmitted | postToolUse, postToolUseFailure    | permissionRequest   | agentStop | beta: simulated (from docs) |
 | Droid  | UserPromptSubmit   | PostToolUse                             | Notification        | Stop   | beta: simulated (from docs) |

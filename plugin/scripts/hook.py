@@ -16,6 +16,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -25,12 +26,36 @@ PORT = int(os.environ.get("WHILEAGENT_PORT") or 8777)
 
 
 def reply(agent: str, event: str):
-    """Cursor's prompt hook needs a "continue" answer; Antigravity expects JSON from every hook."""
+    """Cursor's prompt hook needs a "continue" answer; Antigravity expects JSON from every hook.
+    Other Cursor events get {} so Windows hook runners always see a JSON object."""
     if agent == "cursor" and event == "start":
         print('{"continue": true}')
-    elif agent == "antigravity":
+    elif agent in ("cursor", "antigravity"):
         print("{}")
     sys.stdout.flush()
+
+
+def read_payload(timeout: float = 2.0) -> bytes:
+    """Read the hook JSON from stdin. Some Windows hosts never close stdin, so don't wait forever."""
+    try:
+        if sys.stdin is None or sys.stdin.isatty():
+            return b""
+    except Exception:
+        return b""
+    chunks: list[bytes] = []
+    done = threading.Event()
+
+    def reader():
+        try:
+            chunks.append(sys.stdin.buffer.read() or b"")
+        except Exception:
+            chunks.append(b"")
+        finally:
+            done.set()
+
+    threading.Thread(target=reader, daemon=True).start()
+    done.wait(timeout)
+    return chunks[0] if chunks else b""
 
 
 def request(method: str, path: str, body: bytes = b"", timeout: float = 1.0) -> int:
@@ -128,10 +153,7 @@ def should_record_root() -> bool:
 def main(argv: list[str]) -> None:
     event = argv[1] if len(argv) > 1 else ""
     agent = argv[2] if len(argv) > 2 else "claude"
-    try:
-        payload = sys.stdin.buffer.read() if not sys.stdin.isatty() else b""
-    except (OSError, ValueError):
-        payload = b""
+    payload = read_payload()
     try:
         if (STATE / "off").exists():
             return
