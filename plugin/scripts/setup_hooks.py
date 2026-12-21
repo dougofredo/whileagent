@@ -135,6 +135,11 @@ def is_ours(cmd: str) -> bool:
     return MARK in cmd.replace("\\", "/")
 
 
+def timeout(event: str) -> int:
+    """Seconds an agent may give the hook. 'end' is quick, and Codex caps SessionEnd hooks at 3 s (warning if more)."""
+    return 3 if event == "end" else 5
+
+
 def command(agent: str, event: str) -> str:
     cmd = f'{PYTHON} "{LAUNCHER}" {event} {agent}'
     # Cursor on Windows runs hooks in PowerShell; cmd /c is the form that reliably starts there.
@@ -286,7 +291,7 @@ def install(agent: str):
         block: dict = {"enabled": True}
         for key, ours in spec["events"].items():
             ev, _, matcher = key.partition(":")
-            handler = {"type": "command", "command": command(agent, ours), "timeout": 5}
+            handler = {"type": "command", "command": command(agent, ours), "timeout": timeout(ours)}
             if ev in ("PreToolUse", "PostToolUse"):
                 block.setdefault(ev, []).append({"matcher": matcher or "*", "hooks": [handler]})
             else:
@@ -302,9 +307,9 @@ def install(agent: str):
     for theirs, ours in spec["events"].items():
         entries = strip_ours(hooks.get(theirs, []))
         if spec["shape"] == "cursor":
-            entries.append({"command": command(agent, ours), "timeout": 5})
+            entries.append({"command": command(agent, ours), "timeout": timeout(ours)})
         else:
-            entry = {"hooks": [{"type": "command", "command": command(agent, ours), "timeout": 5}]}
+            entry = {"hooks": [{"type": "command", "command": command(agent, ours), "timeout": timeout(ours)}]}
             if agent == "droid" and theirs in TOOL_EVENTS:
                 entry = {"matcher": "*", **entry}
             entries.append(entry)

@@ -9,8 +9,13 @@ dismissal, and closing the window with its ✕ counts as dismissing it.
 
 If it happens again: `%USERPROFILE%\.whileagent\hooks.log` right after the prompt shows which events arrived.
 
+### Antigravity: `stop` in the middle of a task?
+On Windows the log showed `start, stop, working, start, stop` within 18 s for one task. If Antigravity sends
+`Stop` between steps, WhileAgent hides the window and only shows it again after the delay. Check whether the
+popup stays up for a long task; if not, wait a few seconds after an Antigravity `stop` before hiding.
+
 ## Windows
-- [ ] Test Antigravity on Windows (`ctl.py setup antigravity`).
+- [x] Antigravity on Windows: hooks fire (tested 2026-12-21).
 - [ ] PowerShell installer: `irm https://whileagent.app/install.ps1 | iex` (uv, the app, a `whileagent`
       command on PATH), so Cursor-only users never need Claude.
 - [ ] Tray icon (the Windows counterpart of the macOS menu-bar kite): status, Pause, Show, Quit.
