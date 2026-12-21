@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import shutil
 import sys
 from pathlib import Path
 
@@ -24,7 +25,17 @@ STATE = HOME / ".whileagent"
 LAUNCHER = STATE / "hook.py"
 OLD_LAUNCHER = STATE / "hook.sh"      # the shell launcher used before; still recognised and cleaned up
 MARK = ".whileagent/hook."            # how we recognise our own entries (hook.py, or the older hook.sh)
-PYTHON = "py -3" if os.name == "nt" else "python3"
+def _python() -> str:
+    """How hooks start Python. Windows: the py launcher if there is one (it survives Python upgrades), else the
+    Python running this script (e.g. one uv installed). macOS/Linux: python3."""
+    if os.name != "nt":
+        return "python3"
+    if shutil.which("py"):
+        return "py -3"
+    return f'"{sys.executable}"'
+
+
+PYTHON = _python()
 ROOT = Path(__file__).resolve().parent.parent
 
 # Each agent's hook events -> WhileAgent events.
@@ -356,7 +367,17 @@ def installed(agent: str) -> bool:
     return f.exists() and is_ours(f.read_text())
 
 
+def utf8_output() -> None:
+    """Print UTF-8 (the ✓ marks) even where Windows would use an old code page: never crash on a character."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main():
+    utf8_output()
     args = sys.argv[1:]
     if not args or args[0] not in ("install", "remove", "status"):
         sys.exit(__doc__)

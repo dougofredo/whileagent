@@ -120,10 +120,10 @@ python3 "$SRC/plugin/scripts/ctl.py" install-command | sed 's/^/  /'
 
 head "Done"
 wants cursor && say "Cursor: restart Cursor once so it loads the hooks."
-wants codex  && say "Codex: run /hooks once in Codex and trust the WhileAgent hooks."
+wants codex  && say "Codex: approve the WhileAgent hooks once (app: Settings > Hooks; CLI: /hooks)."
 wants copilot && say "Copilot CLI: restart it once so it loads the hooks."
 wants droid  && say "Droid: picks up the hooks by itself (check with /hooks)."
 wants antigravity && say "Antigravity: start a new conversation (CLI: check with /hooks; IDE: … > Customizations > Hooks)."
-say "WhileAgent opens by itself when an agent works for more than 15 seconds."
+say "WhileAgent opens by itself when an agent works for more than 5 seconds."
 say "Home screen any time: http://127.0.0.1:8777  ·  settings: $STATE/config.json"
-say "Manage it with the whileagent command: whileagent help · whileagent uninstall"
+say "Manage it with the whileagent command: whileagent help · whileagent update · whileagent uninstall"

@@ -6,6 +6,7 @@ The installer puts a `whileagent` command on your PATH that runs this file, so t
     on | off | show | status | launch | help
     setup   [cursor] [codex] [copilot] [droid] [antigravity]
     unsetup [cursor] [codex] [copilot] [droid] [antigravity]
+    update                       get the latest WhileAgent and restart it
     uninstall [--purge]          remove WhileAgent from every agent and this computer
     install-command              (re)create the `whileagent` command (the installer runs this)
 """
@@ -18,7 +19,9 @@ import shutil
 import subprocess
 import sys
 import time
+import tempfile
 import urllib.request
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -27,8 +30,20 @@ STATE = Path.home() / ".whileagent"
 PORT = int(os.environ.get("WHILEAGENT_PORT") or 8777)
 BASE = f"http://127.0.0.1:{PORT}"
 WINDOWS = os.name == "nt"
-COMMAND = Path.home() / ".local" / "bin" / "whileagent"     # the `whileagent` command (same folder uv uses)
-COMMAND_MARK = "# whileagent command, made by WhileAgent's installer"
+# the `whileagent` command, in the folder uv's installer puts on your PATH (Windows: a .cmd file)
+COMMAND = Path.home() / ".local" / "bin" / ("whileagent.cmd" if WINDOWS else "whileagent")
+COMMAND_MARK = "whileagent command, made by WhileAgent's installer"
+REPO = os.environ.get("WHILEAGENT_REPO") or "https://github.com/dougofredo/whileagent"
+SRC = STATE / "src"                                          # where the installers put WhileAgent
+
+
+def utf8_output() -> None:
+    """Print UTF-8 (the ✓ marks) even where Windows would use an old code page: never crash on a character."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
 
 
 def call(path: str, post: bool = False, timeout: float = 1.0):
@@ -184,20 +199,100 @@ def uninstall(purge: bool):
             print(f"✓ deleted {STATE}")
         else:
             print(f"✓ cleaned {STATE}: kept your settings and progress ({', '.join(keep)})")
-            print("  To delete those too, add --purge (or delete the folder: rm -rf ~/.whileagent)")
+            print("  To delete those too, add --purge (or delete the folder: "
+                  + (f"Remove-Item -Recurse {STATE})" if WINDOWS else "rm -rf ~/.whileagent)"))
+
+
+def stop_app() -> bool:
+    """Quit the app if it runs; True if it was running. (Windows locks the files of a running app.)"""
+    if not running():
+        return False
+    call("/quit", post=True)
+    end = time.time() + 8
+    while running() and time.time() < end:
+        time.sleep(0.2)
+    return True
+
+
+def download(dest: Path) -> None:
+    """Fetch the latest WhileAgent from GitHub as a zip (no git needed) into dest, replacing what is there.
+    The app's Python environment (.venv) is carried over, so nothing has to be reinstalled."""
+    url = f"{REPO}/archive/refs/heads/main.zip"
+    with tempfile.TemporaryDirectory(dir=STATE) as tmp:
+        zpath = Path(tmp) / "whileagent.zip"
+        with urllib.request.urlopen(url, timeout=60) as r, open(zpath, "wb") as out:
+            shutil.copyfileobj(r, out)
+        with zipfile.ZipFile(zpath) as z:
+            z.extractall(tmp)
+        top = next(p for p in Path(tmp).iterdir() if p.is_dir() and (p / "plugin" / "scripts" / "ctl.py").is_file())
+        (top / ".whileagent-download").write_text(f"{url}\n{time.strftime('%Y-%m-%d %H:%M')}\n", encoding="utf-8")
+        venv = dest / "plugin" / "app" / ".venv"
+        if venv.is_dir():
+            shutil.move(str(venv), str(top / "plugin" / "app" / ".venv"))
+        old = dest.with_name(dest.name + ".old")
+        shutil.rmtree(old, ignore_errors=True)
+        if dest.exists():
+            dest.rename(old)
+        shutil.move(str(top), str(dest))
+        shutil.rmtree(old, ignore_errors=True)
+
+
+def update() -> int:
+    """Get the latest WhileAgent: git pull for a git folder, a fresh download for a downloaded copy."""
+    repo = HERE.parent.parent                    # .../whileagent  (HERE is .../whileagent/plugin/scripts)
+    is_repo = (repo / "plugin" / ".claude-plugin" / "plugin.json").is_file()
+    if not is_repo:
+        print("This copy is Claude Code's plugin: Claude Code updates it.\n"
+              "  claude plugin marketplace update whileagent, then start a new Claude session.")
+        return 0
+    was_running = stop_app()
+    if (repo / ".git").exists():
+        git = shutil.which("git")
+        if not git:
+            print(f"! {repo} is a git folder but git isn't installed: update it with git, or reinstall.")
+            return 1
+        r = subprocess.run([git, "-C", str(repo), "pull", "--ff-only"], capture_output=True, text=True)
+        if r.returncode != 0:
+            print(f"! git pull failed in {repo}:\n{(r.stderr or r.stdout).strip()}")
+            return 1
+        print(f"✓ updated {repo} (git pull)")
+    else:
+        try:
+            download(repo)
+        except (OSError, StopIteration, zipfile.BadZipFile) as e:
+            print(f"! could not download the update: {e}")
+            return 1
+        print(f"✓ downloaded the latest WhileAgent to {repo}")
+    claude = shutil.which("claude")
+    if claude:
+        subprocess.run([claude, "plugin", "marketplace", "update", "whileagent"], capture_output=True, timeout=60)
+    if was_running and not (STATE / "off").exists():
+        launch(quiet=True)
+        print("✓ restarted the app")
+    return 0
 
 
 def install_command() -> None:
     """Create ~/.local/bin/whileagent, a tiny script that runs this file. Never replaces someone else's file."""
-    if WINDOWS:
-        return                                   # TODO: a whileagent.cmd for Windows
     if COMMAND.exists() and COMMAND_MARK not in COMMAND.read_text(errors="replace"):
         print(f"! {COMMAND} already exists and isn't WhileAgent's: left alone. Use: python3 {HERE / 'ctl.py'} …")
         return
     COMMAND.parent.mkdir(parents=True, exist_ok=True)
     ctl = HERE / "ctl.py"
-    COMMAND.write_text(f"""#!/bin/sh
-{COMMAND_MARK} ("whileagent uninstall" removes it)
+    if WINDOWS:
+        # The Python running this (the installer found or installed it) runs the command too.
+        COMMAND.write_text(f"""@echo off
+rem {COMMAND_MARK} ("whileagent uninstall" removes it)
+if not exist "{ctl}" (
+  echo WhileAgent isn't installed any more. Delete this command: del "%~f0" 1>&2
+  exit /b 1
+)
+set WHILEAGENT_COMMAND=whileagent
+"{sys.executable}" "{ctl}" %*
+""", encoding="utf-8")
+    else:
+        COMMAND.write_text(f"""#!/bin/sh
+# {COMMAND_MARK} ("whileagent uninstall" removes it)
 CTL='{ctl}'
 if [ ! -f "$CTL" ]; then
   echo "WhileAgent isn't installed any more ($CTL is gone). Remove this command: rm $0" >&2
@@ -205,10 +300,11 @@ if [ ! -f "$CTL" ]; then
 fi
 WHILEAGENT_COMMAND=whileagent exec python3 "$CTL" "$@"
 """)
-    COMMAND.chmod(0o755)
+        COMMAND.chmod(0o755)
     on_path = str(COMMAND.parent) in os.environ.get("PATH", "").split(os.pathsep)
     print(f"✓ command: whileagent (try: whileagent help)" + ("" if on_path else
-          f"\n  {COMMAND.parent} isn't on your PATH yet: open a new terminal, or add it to your shell profile"))
+          f"\n  {COMMAND.parent} isn't on your PATH yet: open a new terminal"
+          + ("" if WINDOWS else ", or add it to your shell profile")))
 
 
 def remove_command() -> bool:
@@ -228,6 +324,7 @@ HELP = """WhileAgent: a quick game or a few flashcards while your coding agent w
   {p} on | off               turn the popup on or off
   {p} setup cursor codex …   connect more agents (cursor, codex, copilot, droid, antigravity)
   {p} unsetup cursor …       disconnect agents
+  {p} update                 get the latest WhileAgent
   {p} uninstall              remove WhileAgent (keeps your progress)
   {p} uninstall --purge      remove it and your progress too
 
@@ -238,10 +335,11 @@ def hooks(action: str, agents: list[str]):
     subprocess.call([sys.executable, str(HERE / "setup_hooks.py"), action, *agents])
 
 
-COMMANDS = ("launch", "on", "off", "show", "status", "setup", "unsetup", "uninstall", "install-command", "help")
+COMMANDS = ("launch", "on", "off", "show", "status", "setup", "unsetup", "update", "uninstall", "install-command", "help")
 
 
 def main(argv: list[str]) -> int:
+    utf8_output()
     cmd = argv[1] if len(argv) > 1 else "help"
     if cmd.lstrip("-") in COMMANDS or cmd in ("-h",):     # whileagent --uninstall works too
         cmd = "help" if cmd == "-h" else cmd.lstrip("-")
@@ -268,6 +366,8 @@ def main(argv: list[str]) -> int:
         hooks("install", argv[2:])
     elif cmd == "unsetup":
         hooks("remove", argv[2:])
+    elif cmd == "update":
+        return update()
     elif cmd == "uninstall":
         uninstall(purge="--purge" in argv[2:])
     elif cmd == "install-command":

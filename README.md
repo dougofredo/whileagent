@@ -12,16 +12,24 @@ never pop up), stays on top without stealing your typing, and hides when the age
 
 One line. It finds Claude Code, Cursor, Codex, Copilot CLI, Factory Droid and Antigravity on your machine and connects each one:
 
+macOS and Linux:
 ```
 curl -fsSL https://whileagent.app/install.sh | sh
+```
+Windows (PowerShell):
+```
+irm https://whileagent.app/install.ps1 | iex
 ```
 
 - **Claude Code**: installed as a plugin.
 - **Cursor, Codex, Copilot CLI, Droid, Antigravity**: WhileAgent's entries are added to each one's hooks file
   (see [Other agents](#other-agents)). Your own hooks are kept and a backup is saved.
-- Installs [uv](https://docs.astral.sh/uv/) if you don't have it. Needs `python3` (built into macOS).
+- Installs [uv](https://docs.astral.sh/uv/) if you don't have it. Needs `python3` (built into macOS; on Windows the
+  installer uses your Python, or installs one through uv).
+- Run it again, or `whileagent update`, to get the latest version.
 
-Options: `sh install.sh cursor` (only some agents). To remove it, see [Uninstall](#uninstall).
+Options: `sh install.sh cursor` (only some agents; Windows:
+`& ([scriptblock]::Create((irm https://whileagent.app/install.ps1))) cursor`). To remove it, see [Uninstall](#uninstall).
 Claude-only alternative: `claude plugin marketplace add dougofredo/whileagent` then `claude plugin install whileagent@whileagent`.
 
 Needs macOS for the popup window (the page at http://127.0.0.1:8777 works anywhere). The app starts by itself with your next session;
@@ -82,7 +90,7 @@ whileagent uninstall
 
 That removes WhileAgent from every agent and from this computer. Other ways to do the same:
 `/whileagent:uninstall` inside Claude Code, `sh uninstall.sh` from a clone, or (if the `whileagent` command is gone)
-`curl -fsSL https://whileagent.app/uninstall.sh | sh`.
+`curl -fsSL https://whileagent.app/uninstall.sh | sh` (Windows: `irm https://whileagent.app/uninstall.ps1 | iex`).
 
 It stops the app, removes the Claude Code plugin and the `whileagent` command, and takes WhileAgent's entries out of each agent's hooks file
 without touching anything else:

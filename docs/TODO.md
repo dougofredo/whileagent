@@ -24,8 +24,7 @@ then retest. Confirmed 2026-12-21: the hook works by hand (`codex start` logged)
 
 ## Windows
 - [x] Antigravity on Windows: hooks fire (tested 2026-12-21).
-- [ ] PowerShell installer: `irm https://whileagent.app/install.ps1 | iex` (uv, the app, a `whileagent`
-      command on PATH), so Cursor-only users never need Claude.
+- [ ] PowerShell installer written (`install.ps1`, `uninstall.ps1`, `whileagent update`): test on the PC.
 - [ ] Tray icon (the Windows counterpart of the macOS menu-bar kite): status, Pause, Show, Quit.
 - [ ] Confirm the window lands bottom-right at 125 % / 150 % display scaling.
 
