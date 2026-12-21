@@ -39,6 +39,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import winwindow
 from anki import AnkiError, convert as anki_convert
 from storage import DB, Decks, Stats, Store
 
@@ -70,7 +71,10 @@ def copy_to_clipboard(text: str) -> bool:
 
 
 def input_idle_seconds() -> float:
-    """Seconds since the last keyboard/mouse input (macOS, no permission needed). Large if unknown."""
+    """Seconds since the last keyboard/mouse input (macOS and Windows, no permission needed). Large if unknown."""
+    if winwindow.IS_WINDOWS:
+        v = winwindow.input_idle_seconds()
+        return 1e9 if v is None else v
     try:
         out = subprocess.run(["ioreg", "-c", "IOHIDSystem", "-d", "4"], capture_output=True, text=True, timeout=1).stdout
         m = re.search(r'"HIDIdleTime" = (\d+)', out)
@@ -512,6 +516,8 @@ class WindowControl:
         self.snooze_until = 0.0              # "don't pop up" until this time
         self.show_timer: threading.Timer | None = None
         self.hide_timer: threading.Timer | None = None
+        self.hwnd: int | None = None         # Windows: the native window, shown/hidden through Win32 (winwindow.py)
+        self.placed = False
 
     # -- macOS helpers (no-ops elsewhere)
     def _frontmost(self):
@@ -522,7 +528,14 @@ class WindowControl:
         except Exception:
             return None
 
+    def _win(self) -> int | None:
+        if winwindow.IS_WINDOWS and self.hwnd is None and self.window is not None:
+            self.hwnd = winwindow.hwnd_of(self.window)
+        return self.hwnd if winwindow.IS_WINDOWS else None
+
     def _we_are_active(self) -> bool:
+        if self._win():
+            return winwindow.is_foreground(self.hwnd)
         try:
             from AppKit import NSApplication
             return bool(NSApplication.sharedApplication().isActive())
@@ -557,7 +570,16 @@ class WindowControl:
         if self.window is None or self.visible:
             return
         self.prev_app = self._frontmost() or self.prev_app
-        if force_focus or self.config.get("focus"):
+        h = self._win()
+        if h:                                # Windows: on top, without taking the focus unless asked
+            if not self.placed:
+                self.placed = winwindow.place_bottom_right(h)
+            shown = winwindow.show(h, focus=bool(force_focus or self.config.get("focus")))
+        else:
+            shown = False
+        if shown:
+            pass
+        elif force_focus or self.config.get("focus"):
             self.window.show()
         else:
             self._front_without_focus()
@@ -575,7 +597,9 @@ class WindowControl:
             self.hide_timer = None
             if self.visible:
                 self._restore_focus()
-                self.window.hide()
+                h = self._win()
+                if not (h and winwindow.hide(h)):
+                    self.window.hide()
                 self.visible = False
                 if self.state:
                     self.state.refresh()
@@ -680,7 +704,8 @@ def main():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     import webview
     w, h = 620, 430
-    x, y = bottom_right(w, h)
+    # Windows: placed on first show through Win32 instead (the screen size here can be in other units with scaling)
+    x, y = (None, None) if winwindow.IS_WINDOWS else bottom_right(w, h)
     win = webview.create_window("WhileAgent", url, width=w, height=h, x=x, y=y, on_top=True,
                                 hidden=not a.show, min_size=(480, 340))
     ctl.window, ctl.visible = win, a.show
