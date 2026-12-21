@@ -276,4 +276,8 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    code = main(sys.argv)
+    # Agents' slash commands try python3, then python, then py -3 (Windows), each only if the previous one
+    # failed: a non-zero exit here would run the command twice. Only the terminal 'whileagent' command
+    # (its launcher sets WHILEAGENT_COMMAND) reports problems through its exit code.
+    sys.exit(code if os.environ.get("WHILEAGENT_COMMAND") else 0)
