@@ -31,7 +31,26 @@ Works on macOS with the ChatGPT app (tested 2026-12-21), so the hooks themselves
 - [ ] Confirm the window lands bottom-right at 125 % / 150 % display scaling.
 
 ## Release
-- [x] Tests on macOS, Linux, Windows (`.github/workflows/test.yml`); installers follow releases.
+- [x] Installers and `whileagent update` follow GitHub releases.
 - [ ] GitHub Release v0.2.0 (notes: `docs/release-notes/v0.2.0.md`).
 - [ ] Homebrew tap (`dougofredo/tap`), see `docs/homebrew.md`.
 - [ ] Demo GIF for the README and the website.
+
+## Automated tests (paused 2026-12-22, revisit later)
+`.github/workflows/test.yml` runs only when started by hand (Actions tab → test → Run workflow); it no longer runs
+on every push. What it does when it runs:
+- unit tests (`tests/test_whileagent.py`), including a real start of the app with Windows' old encoding;
+- the Dots and Boxes rules and computer player (`tests/dots_check.js`, Linux);
+- a real install → status → uninstall round trip on macOS, Linux and Windows (PowerShell 5.1);
+- on release tags, a check that the tag matches `plugin/.claude-plugin/plugin.json`.
+
+Last runs: Windows and Linux passed; macOS was cancelled twice because GitHub never assigned a Mac (queue), not a test failure.
+
+To turn it back on:
+- [ ] restore the `push` / `pull_request` triggers at the top of `test.yml` (they're in a comment there);
+- [ ] put the badge back under the README title:
+      `[![test](https://github.com/dougofredo/whileagent/actions/workflows/test.yml/badge.svg)](https://github.com/dougofredo/whileagent/actions/workflows/test.yml)`;
+- [ ] if macOS keeps getting cancelled, pin `macos-latest` to a specific version (e.g. `macos-15`);
+- [ ] optional: `permissions: contents: read` and cancelling outdated runs (`concurrency`).
+
+The tests still run locally: `python3 -m unittest discover -s tests -v` and `node tests/dots_check.js`.

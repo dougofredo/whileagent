@@ -3,11 +3,11 @@
 # 2. a real install -> status -> uninstall round trip with the installer of each system
 name: test
 
+# Paused for now (see docs/TODO.md, "Automated tests"): runs only when started by hand from the Actions tab.
+# To turn it back on, restore these triggers:
+#   push: { branches: [main], tags: ["v*"] }
+#   pull_request:
 on:
-  push:
-    branches: [main]
-    tags: ["v*"]
-  pull_request:
   workflow_dispatch:
 
 jobs:

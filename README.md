@@ -1,7 +1,6 @@
 <p align="center"><img src="assets/brand/icon-animated.svg" width="112" alt="WhileAgent kite logo"></p>
 
 # WhileAgent
-[![test](https://github.com/dougofredo/whileagent/actions/workflows/test.yml/badge.svg)](https://github.com/dougofredo/whileagent/actions/workflows/test.yml)
 
 A small popup with a quick game, a coding quiz or flashcards while your coding agent works: Claude Code,
 Cursor, Codex, Copilot CLI, Factory Droid or Antigravity. It appears after 5 seconds of work (quick answers
