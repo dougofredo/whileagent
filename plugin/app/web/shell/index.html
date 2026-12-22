@@ -412,6 +412,7 @@ function statFor(a) {
   if (a.id === 'sudoku') { const st = g('stats') || {}; const n = Object.values(st).reduce((x, v) => x + (v.solved || 0), 0); return n ? `${n} solved` : 'new'; }
   if (a.id === 'words') { const st = g('stats'); return st && st.solved ? `${st.solved} solved · ${st.perfect} at par` : 'new'; }
   if (a.id === 'chess') { const st = g('stats'); return st && st.solved ? `${st.solved} solved · best streak ${st.best || 0}` : 'new'; }
+  if (a.id === 'dots') { const st = g('stats') || {}; const v = Object.values(st); const won = v.reduce((x, t) => x + (t.won || 0), 0), played = v.reduce((x, t) => x + (t.won || 0) + (t.lost || 0) + (t.drawn || 0), 0); return played ? `${won} won of ${played}` : 'new'; }
   if (a.id === 'scratchpad') { const n = (g('notes') || []).length; return `${n} saved`; }
   return '';
 }

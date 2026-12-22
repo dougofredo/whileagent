@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dots and Boxes</title>
+<style>
+  :root { --bg:#14141f; --panel:#1d1e2e; --panel2:#24253a; --line:#2c2e47; --line2:#3a3d5e; --text:#ecebff; --dim:#8f8db0; --faint:#5d5b7c;
+          --you:#ffb43c; --you2:#ffd54a; --cpu:#7aa7ff; --ok:#7dffa0; --bad:#ff7a7a;
+          --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, system-ui, sans-serif;
+          --mono: ui-monospace, "SF Mono", Menlo, monospace; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text); font:13px/1.4 var(--ui); user-select:none; -webkit-user-select:none; }
+  body { display:flex; gap:16px; padding:10px 14px; align-items:center; justify-content:center; }
+
+  #wrap { flex:none; width:min(calc(100vh - 20px), 60vw); }
+  svg { display:block; width:100%; height:auto; }
+  .dot { fill:#c9c7ee; }
+  .hit { stroke:transparent; stroke-width:30; stroke-linecap:round; cursor:pointer; }
+  .ln { stroke-width:9; stroke-linecap:round; pointer-events:none; }
+  .ln.p0 { stroke:transparent; }
+  .ln.p1 { stroke:var(--you); }
+  .ln.p2 { stroke:var(--cpu); }
+  .ln.hover { stroke:var(--you); opacity:.35; }
+  .ln.cursor { stroke:var(--you2); opacity:.55; stroke-dasharray:4 12; }
+  .ln.last { animation:pulse 1.2s ease-out 1; }
+  @keyframes pulse { 0% { stroke-width:15; } 100% { stroke-width:9; } }
+  .box { pointer-events:none; transition:fill .2s; }
+  .box.b0 { fill:transparent; }
+  .box.b1 { fill:#ffb43c33; }
+  .box.b2 { fill:#7aa7ff33; }
+  .tag { font:700 30px var(--ui); text-anchor:middle; dominant-baseline:central; pointer-events:none; }
+  .tag.b1 { fill:#ffb43caa; } .tag.b2 { fill:#7aa7ffaa; }
+  svg.wait .hit { cursor:default; }
+
+  #side { flex:1; min-width:160px; max-width:220px; display:flex; flex-direction:column; gap:9px; }
+  h1 { margin:0; font-size:15px; font-weight:650; }
+  #score { display:flex; align-items:center; gap:8px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+  #score .who { flex:1; display:flex; flex-direction:column; gap:1px; font-size:11px; color:var(--dim); }
+  #score .who b { font:700 22px var(--mono); }
+  #score .you b { color:var(--you); } #score .cpu { text-align:right; } #score .cpu b { color:var(--cpu); }
+  #score .who.turn { color:var(--text); }
+  #score .sep { color:var(--faint); }
+  .seg { display:flex; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:2px; }
+  .seg button { flex:1; border:0; background:transparent; color:var(--dim); font:600 11.5px var(--ui); padding:5px 0; border-radius:6px; cursor:pointer; }
+  .seg button.on { background:#2b2c45; color:var(--text); }
+  .btn { width:100%; font:600 12px var(--ui); padding:6px 0; border-radius:999px; border:1px solid var(--line2); background:var(--panel2); color:var(--text); cursor:pointer; }
+  .btn:hover { border-color:var(--you); }
+  #msg { min-height:36px; font-size:12.5px; color:var(--dim); }
+  #msg.ok { color:var(--ok); } #msg.bad { color:var(--bad); }
+  #record { font-size:11px; color:var(--faint); }
+  #keys { font-size:10.5px; color:var(--faint); }
+</style>
+</head>
+<body>
+  <div id="wrap"><svg id="board" aria-label="Dots and Boxes board"></svg></div>
+  <div id="side">
+    <h1>Dots and Boxes</h1>
+    <div id="score">
+      <div class="who you" id="sYou">You<b id="nYou">0</b></div>
+      <span class="sep">·</span>
+      <div class="who cpu" id="sCpu">Computer<b id="nCpu">0</b></div>
+    </div>
+    <div class="seg" id="sizes"><button data-n="3">3×3</button><button data-n="4">4×4</button><button data-n="5">5×5</button></div>
+    <div class="seg" id="levels"><button data-l="easy">Easy</button><button data-l="hard">Hard</button></div>
+    <div id="msg"></div>
+    <button class="btn" id="new" title="N">New game</button>
+    <div id="record"></div>
+    <div id="keys">Click a line · Arrows + Enter · N new game. Close a box to play again.</div>
+  </div>
+<script src="/shell/sdk.js"></script>
+<script src="dots.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const SVGNS = 'http://www.w3.org/2000/svg';
+const S = 100, PAD = 24;                            // board units: box size and margin
+
+let G = null;            // { s: game state (dots.js), level, first, counted }
+let pref = { n: 4, level: 'hard' }, stats = {}, playing = true, aiTimer = 0, cursor = -1, hover = -1;
+let els = null;          // { hits[], lines[], boxes[], tags[] } for the current board
+
+// ---------------------------------------------------------------- game
+function start(n, level) {
+  pref = { n, level };
+  const first = G ? 3 - G.first : 1;               // take turns starting
+  G = { s: Dots.create(n, first), level, first, counted: false };
+  cursor = -1; hover = -1;
+  build(); render(); save(); WhileAgent.store.set('pref', pref);
+  computerTurn();
+}
+
+function draw(e) {                                  // you draw line e
+  const s = G && G.s;
+  if (!s || s.turn !== 1 || Dots.isOver(s) || s.lines[e]) return;
+  Dots.play(s, e);
+  after();
+}
+
+function computerTurn() {
+  clearTimeout(aiTimer);
+  const s = G && G.s;
+  if (!s || s.turn !== 2 || Dots.isOver(s) || !playing) return;
+  aiTimer = setTimeout(() => {
+    if (!playing || s !== G.s || s.turn !== 2 || Dots.isOver(s)) return;
+    Dots.play(s, Dots.choose(s, G.level));
+    after();
+  }, 450);
+}
+
+function after() {
+  render(); save();
+  if (Dots.isOver(G.s)) finish(); else computerTurn();
+}
+
+function finish() {
+  if (G.counted) return;
+  G.counted = true;
+  const [, you, cpu] = G.s.score, key = `${G.s.n}-${G.level}`;
+  const st = stats[key] || { won: 0, lost: 0, drawn: 0 };
+  if (you > cpu) st.won++; else if (you < cpu) st.lost++; else st.drawn++;
+  stats[key] = st;
+  WhileAgent.store.set('stats', stats);
+  WhileAgent.reportProgress('games', 1);
+  save(); render();
+}
+
+// ---------------------------------------------------------------- board
+const el = (tag, attrs, parent) => { const x = document.createElementNS(SVGNS, tag); for (const k in attrs) x.setAttribute(k, attrs[k]); parent && parent.appendChild(x); return x; };
+function ends(n, e) {                               // the two dots of line e, in board units
+  const H = n * (n + 1);
+  if (e < H) { const r = Math.floor(e / n), c = e % n; return [PAD + c * S, PAD + r * S, PAD + (c + 1) * S, PAD + r * S]; }
+  const k = e - H, r = Math.floor(k / (n + 1)), c = k % (n + 1);
+  return [PAD + c * S, PAD + r * S, PAD + c * S, PAD + (r + 1) * S];
+}
+
+function build() {
+  const n = G.s.n, svg = $('board'), size = n * S + 2 * PAD, g = Dots.geo(n);
+  svg.innerHTML = '';
+  svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+  els = { boxes: [], tags: [], lines: [], hits: [] };
+  for (let b = 0; b < n * n; b++) {
+    const r = Math.floor(b / n), c = b % n;
+    els.boxes[b] = el('rect', { x: PAD + c * S + 6, y: PAD + r * S + 6, width: S - 12, height: S - 12, rx: 8, class: 'box b0' }, svg);
+    els.tags[b] = el('text', { x: PAD + c * S + S / 2, y: PAD + r * S + S / 2, class: 'tag' }, svg);
+  }
+  for (let e = 0; e < g.E; e++) {
+    const [x1, y1, x2, y2] = ends(n, e);
+    els.lines[e] = el('line', { x1, y1, x2, y2, class: 'ln p0' }, svg);
+  }
+  for (let e = 0; e < g.E; e++) {
+    const [x1, y1, x2, y2] = ends(n, e);
+    const h = el('line', { x1, y1, x2, y2, class: 'hit' }, svg);
+    h.addEventListener('click', () => draw(e));
+    h.addEventListener('mouseenter', () => { hover = e; render(); });
+    h.addEventListener('mouseleave', () => { if (hover === e) { hover = -1; render(); } });
+    els.hits[e] = h;
+  }
+  for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) el('circle', { cx: PAD + c * S, cy: PAD + r * S, r: 7, class: 'dot' }, svg);
+}
+
+function render() {
+  if (!G || !els) return;
+  const s = G.s, over = Dots.isOver(s), yours = s.turn === 1 && !over;
+  s.lines.forEach((p, e) => {
+    let cls = `ln p${p}`;
+    if (!p && yours && e === hover) cls = 'ln hover';
+    else if (!p && yours && e === cursor) cls = 'ln cursor';
+    if (p && e === s.last) cls += ' last';
+    if (els.lines[e].getAttribute('class') !== cls) els.lines[e].setAttribute('class', cls);
+  });
+  s.boxes.forEach((p, b) => {
+    els.boxes[b].setAttribute('class', `box b${p}`);
+    els.tags[b].setAttribute('class', `tag b${p}`);
+    els.tags[b].textContent = p === 1 ? 'Y' : p === 2 ? 'C' : '';
+  });
+  $('board').classList.toggle('wait', !yours);
+  $('nYou').textContent = s.score[1]; $('nCpu').textContent = s.score[2];
+  $('sYou').classList.toggle('turn', yours); $('sCpu').classList.toggle('turn', s.turn === 2 && !over);
+  document.querySelectorAll('#sizes button').forEach((b) => b.classList.toggle('on', +b.dataset.n === s.n));
+  document.querySelectorAll('#levels button').forEach((b) => b.classList.toggle('on', b.dataset.l === G.level));
+  if (over) {
+    const [, you, cpu] = s.score;
+    say(you > cpu ? `You win ${you}–${cpu}! N for another.` : you < cpu ? `Computer wins ${cpu}–${you}. N for a rematch.` : `A draw, ${you}–${cpu}. N for another.`,
+        you > cpu ? 'ok' : you < cpu ? 'bad' : '');
+  } else if (yours) {
+    say(s.last >= 0 && s.lines[s.last] === 1 && s.boxes.some((p, b) => p === 1 && Dots.geo(s.n).boxLines[b].includes(s.last))
+      ? 'Box! Play again.' : 'Your turn: draw a line.');
+  } else {
+    say(playing ? 'Computer is thinking…' : 'Paused.');
+  }
+  const st = stats[`${s.n}-${G.level}`];
+  $('record').textContent = st ? `${s.n}×${s.n} ${G.level}: ${st.won} won · ${st.lost} lost${st.drawn ? ` · ${st.drawn} drawn` : ''}` : '';
+}
+
+function say(t, kind = '') { $('msg').textContent = t; $('msg').className = kind; }
+let saveTimer = 0;
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => WhileAgent.store.set('game', G), 150); }
+
+// ---------------------------------------------------------------- keyboard: arrows go to the nearest line that way
+function moveCursor(dx, dy) {
+  const n = G.s.n, E = Dots.geo(n).E;
+  const mid = (e) => { const [a, b, c, d] = ends(n, e); return [(a + c) / 2, (b + d) / 2]; };
+  if (cursor < 0) { cursor = G.s.lines.findIndex((p) => !p); render(); return; }
+  const [x0, y0] = mid(cursor);
+  let best = -1, bestD = Infinity;
+  for (let e = 0; e < E; e++) {
+    if (e === cursor) continue;
+    const [x, y] = mid(e), vx = x - x0, vy = y - y0, along = vx * dx + vy * dy;
+    if (along <= 0 || Math.abs(vx * dy - vy * dx) > along * 1.05) continue;   // within ~45° of the arrow
+    const d = vx * vx + vy * vy + (G.s.lines[e] ? 1e4 : 0);                     // prefer free lines
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  if (best >= 0) { cursor = best; render(); }
+}
+
+addEventListener('keydown', (e) => {
+  if (!G) return;
+  const dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+  if (dir) { e.preventDefault(); moveCursor(...dir); return; }
+  if ((e.key === 'Enter' || e.key === ' ') && cursor >= 0) { e.preventDefault(); draw(cursor); return; }
+  if (e.key === 'n' || e.key === 'N') start(G.s.n, G.level);
+});
+
+$('sizes').onclick = (e) => { const b = e.target.closest('button'); if (b) start(+b.dataset.n, G ? G.level : pref.level); };
+$('levels').onclick = (e) => { const b = e.target.closest('button'); if (b) start(G ? G.s.n : pref.n, b.dataset.l); };
+$('new').onclick = () => start(G ? G.s.n : pref.n, G ? G.level : pref.level);
+
+WhileAgent.onPlay(() => { playing = true; render(); computerTurn(); });
+WhileAgent.onPause(() => { playing = false; clearTimeout(aiTimer); render(); save(); });
+
+WhileAgent.ready(() => {
+  stats = WhileAgent.store.get('stats', {});
+  pref = { ...pref, ...WhileAgent.store.get('pref', {}) };
+  const g = WhileAgent.store.get('game', null);
+  const ok = g && g.s && [3, 4, 5].includes(g.s.n) && Array.isArray(g.s.lines) && g.s.lines.length === Dots.geo(g.s.n).E;
+  if (ok) { G = g; build(); render(); computerTurn(); }
+  else start(pref.n, pref.level);
+});
+</script>
+</body>
+</html>

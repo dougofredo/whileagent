@@ -1,0 +1,8 @@
+{
+  "name": "Dots and Boxes",
+  "icon": "🔲",
+  "kind": "game",
+  "description": "Take turns drawing lines between dots. Close a box to claim it and play again. Beat the computer on a 3×3 to 5×5 board.",
+  "entry": "index.html",
+  "permissions": ["storage"]
+}

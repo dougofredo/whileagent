@@ -154,7 +154,8 @@ Switch each on or off and change how often with ⚙; *Later* asks again in 15 mi
 Included: **Code quiz** (spot the bug, predict the output, pick the fix: JavaScript, Python, Git & shell, regex
 and SQL in Beginner, Intermediate and Advanced, plus tiny courses such as "Git under the hood"; XP and ranks from Intern to
 Principal; missed questions come back for review; every answer is verified by running the code, see `tools/README.md`),
-**Sudoku** (4×4 and 6×6 for short waits, 9×9 easy/medium/hard; every puzzle has exactly one solution
+**Dots and Boxes** (draw lines, close boxes, play again; against the computer on 3×3 to 5×5, Easy or Hard;
+mouse or arrows + Enter), **Sudoku** (4×4 and 6×6 for short waits, 9×9 easy/medium/hard; every puzzle has exactly one solution
 and is solvable by logic alone, and medium and hard really need the harder techniques; notes, undo, hints, a clock that
 stops when you're not playing), **Word ladder** (change one letter at a time to turn one word into another, 3 to 5
 letters; any real word counts as a step, puzzles and hints use only everyday words, beat the par), **Pixel puzzle** (the default: fill squares from number clues to reveal a pixel picture; 16 original

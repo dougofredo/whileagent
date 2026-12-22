@@ -27,6 +27,10 @@ jobs:
       - name: Unit tests
         run: python -m unittest discover -s tests -v
 
+      - name: Dots and Boxes rules and computer player
+        if: runner.os == 'Linux'
+        run: node tests/dots_check.js
+
       - name: Install round trip (macOS, Linux)
         if: runner.os != 'Windows'
         shell: bash
