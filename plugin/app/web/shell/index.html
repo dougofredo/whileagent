@@ -127,6 +127,7 @@
   #hero .logo { width:44px; height:44px; flex:none; }
   #heroTitle.working { color:var(--work); } #heroTitle.input { color:var(--warn); } #heroTitle.done { color:var(--ok); }
   #nextCard .ico { background:#ffb43c18; border-color:#ffb43c55; }
+  .card .ico img { width:72%; height:72%; object-fit:contain; }
   #nextCard .desc { color:var(--text); }
   .pill { font:600 11.5px var(--ui); padding:4px 10px; border-radius:999px; border:1px solid var(--line2); background:var(--panel2); color:var(--text); }
   .pill:hover { border-color:var(--sand); }
@@ -146,7 +147,7 @@
   .row .what { font-family:var(--mono); font-size:11.5px; color:var(--dim); }
   .row.working .what { color:var(--work); } .row.input .what { color:var(--warn); } .row.idle .what { color:var(--ok); }
   .ag { display:inline-grid; place-items:center; width:18px; height:18px; flex:none; border-radius:4px; font:700 9px/1 var(--mono); letter-spacing:-.02em; vertical-align:middle; position:relative; top:-1px; box-shadow:inset 0 0 0 1px #ffffff1f; }
-  #stripText .ag { margin-right:7px; } #stripText .ag + .ag { margin-left:-3px; }
+  #stripText .ag { margin-right:5px; } #stripText .ag:last-of-type { margin-right:8px; }
   .toast .ag { flex:none; }
   img.ag { display:inline-block; object-fit:contain; background:none; box-shadow:0 0 0 1px #ffffff1f; }
   .row .d { width:7px; height:7px; border-radius:50%; flex:none; background:var(--faint); }
@@ -500,6 +501,17 @@ function hueOf(a) {
   return h;
 }
 // The few words that fit under a tile: the part of the stat that matters most.
+// An app's icon: its own picture if it has one, else its emoji.
+function setIcon(ico, a) {
+  if (typeof a.image === 'string' && /^[\w-]+\.(svg|png|webp)$/.test(a.image)) {
+    const base = `/applets/${a.id}/${a.image}`;
+    if (ico.firstChild?.tagName === 'IMG' && ico.firstChild.dataset.base === base) return;   // already there (home redraws often)
+    const img = Object.assign(document.createElement('img'), { src: a.dev ? `${base}?t=${Date.now()}` : base, alt: '' });
+    img.dataset.base = base;
+    img.onerror = () => { ico.textContent = a.icon || '▪'; };
+    ico.replaceChildren(img);
+  } else if (ico.textContent !== (a.icon || '▪')) ico.textContent = a.icon || '▪';
+}
 function shortStat(a, stat) {
   const parts = String(stat || '').split(' · ');
   if (a.id === 'flashcards') return parts[parts.length - 1];        // "12 learned" (the deck is in the strip)
@@ -510,12 +522,7 @@ function appletTile(a, info) {
   b.className = 'tile';
   b.innerHTML = '<span class="ico"></span><span class="name"></span><span class="meta"></span>';
   b.style.setProperty('--h', hueOf(a));
-  const ico = b.querySelector('.ico');
-  if (typeof a.image === 'string' && /^[\w-]+\.(svg|png|webp)$/.test(a.image)) {   // its own picture icon, else the emoji
-    const img = Object.assign(document.createElement('img'), { src: `/applets/${a.id}/${a.image}${a.dev ? `?t=${Date.now()}` : ''}`, alt: '' });
-    img.onerror = () => { ico.textContent = a.icon || '▪'; };
-    ico.replaceChildren(img);
-  } else ico.textContent = a.icon || '▪';
+  setIcon(b.querySelector('.ico'), a);
   b.querySelector('.name').textContent = a.name;
   const stat = statFor(a), meta = b.querySelector('.meta');
   meta.textContent = a.dev && (!stat || stat === 'new') ? 'your folder' : stat === 'new' ? '' : shortStat(a, stat);
@@ -800,16 +807,19 @@ function renderStrip(t) {
   const s = $('strip'), txt = $('stripText');
   const working = (state.list || []).filter((r) => r.state === 'working');
   s.className = state.working ? 'working' : state.reason === 'input' ? 'input' : state.reason === 'done' ? 'done' : '';
+  // Just the agents' icons and what's happening; who and which project are in the tooltip (and on the home screen).
+  const icons = (agents) => [...new Set(agents)].slice(0, 4).map((a) => badge(a).outerHTML).join('');
+  const detail = (rows) => rows.map((r) => `${nameOf(r.agent)}${r.project ? ' · ' + r.project : ''}`).join('\n');
   if (state.working) {
-    txt.innerHTML = state.count > 1
-      ? `${[...new Set(working.map((r) => r.agent))].slice(0, 4).map((a) => badge(a).outerHTML).join('')}<b>${state.count} agents working</b> · ${esc([...new Set(working.map((r) => r.project || nameOf(r.agent)))].join(', '))}`
-      : `${badge(state.agent).outerHTML}<b>${esc(who())} is working</b>${state.project ? ' · ' + esc(state.project) : ''}`;
+    txt.innerHTML = `${icons(working.length ? working.map((r) => r.agent) : [state.agent])}<b>${state.count > 1 ? `${state.count} working` : 'working'}</b>`;
+    txt.title = detail(working.length ? working : [{ agent: state.agent, project: state.project }]);
     $('timer').textContent = clock(t);
     $('fuse').style.width = view === 'applet' || state.since === autoFor ? '0' : `${Math.min(100, (t / Math.max(1, state.delay)) * 100)}%`;
   } else {
     const paused = state.snoozed_until && (state.snoozed_until + clockSkew) * 1000 > Date.now();
-    txt.innerHTML = state.reason === 'input' ? `${badge(state.agent).outerHTML}<b>${esc(who())} needs you</b>${state.project ? ' · ' + esc(state.project) : ''}`
-      : state.reason === 'done' ? `${badge(state.agent).outerHTML}<b>${esc(who())} is done</b>${state.project ? ' · ' + esc(state.project) : ''}`
+    txt.title = state.reason === 'input' || state.reason === 'done' ? detail([{ agent: state.agent, project: state.project }]) : '';
+    txt.innerHTML = state.reason === 'input' ? `${icons([state.agent])}<b>needs you</b>`
+      : state.reason === 'done' ? `${icons([state.agent])}<b>done</b>`
       : paused ? `Popups paused until ${new Date((state.snoozed_until + clockSkew) * 1000).toTimeString().slice(0, 5)}` : 'No agent running';
     $('timer').textContent = state.reason === 'done' && lastDone ? ago(lastDone / 1000 - clockSkew) : '';
     $('fuse').style.width = '0';
@@ -820,17 +830,18 @@ function renderHome(t) {
   const title = $('heroTitle'), sub = $('heroSub');
   document.body.classList.toggle('working', state.working);
   const chosen = pick(), game = info(chosen.id);
+  // While an agent is active the strip and the session list already say who and where: the title says what to do.
   if (state.working) {
     title.className = 'working';
-    title.textContent = `${who()} is working${state.project ? ' on ' + state.project : ''}`;
     const left = Math.ceil(state.delay - t);
-    sub.textContent = state.since === autoFor ? 'Your game is waiting below.' : left > 0 ? `${game.name || 'Your game'} opens in ${left}s · Esc to skip` : 'Opening…';
+    title.textContent = state.since === autoFor ? 'Your game is waiting below' : left > 0 ? `${game.name || 'Your game'} opens in ${left}s` : 'Opening…';
+    sub.textContent = state.since !== autoFor && left > 0 ? 'Esc to skip' : '';
   } else if (state.reason === 'input') {
-    title.className = 'input'; title.textContent = `${who()} needs you`;
-    sub.textContent = 'Answer it where your agent runs. Your game waits.';
+    title.className = 'input'; title.textContent = 'Answer it where your agent runs';
+    sub.textContent = 'Your game waits.';
   } else if (state.reason === 'done') {
-    title.className = 'done'; title.textContent = `${who()} is done`;
-    sub.textContent = `${lastDone ? ago(lastDone / 1000 - clockSkew) + ' · ' : ''}go check the result`;
+    title.className = 'done'; title.textContent = 'Go check the result';
+    sub.textContent = lastDone ? `Finished ${ago(lastDone / 1000 - clockSkew)}` : '';
   } else {
     title.className = ''; title.textContent = 'Ready when your agent is';
     sub.textContent = `Your game opens after ${state.delay}s of agent work. Or start one now.`;
@@ -838,9 +849,10 @@ function renderHome(t) {
   const c = $('continueCard');
   c.hidden = !game.id;
   if (game.id) {
-    c.querySelector('.ico').textContent = game.icon || '▪';
+    setIcon(c.querySelector('.ico'), game);
     c.querySelector('.name').textContent = game.name;
-    c.querySelector('.desc').textContent = chosen.why ? `Smart pick: ${chosen.why}` : statFor(game) || game.description || '';
+    const st = statFor(game);
+    c.querySelector('.desc').textContent = chosen.why ? `Smart pick: ${chosen.why}` : (st && st !== 'new' ? st : game.description || '');
     c.querySelector('.go').textContent = game.kind === 'health' ? 'Take a break ▸' : game.kind === 'learn' ? 'Study ▸' : 'Play ▸';
   }
   const d = draftText();
