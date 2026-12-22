@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -339,13 +340,54 @@ def update() -> int:
             print(f"! could not download the update: {e}")
             return 1
         print(f"✓ downloaded WhileAgent {tag or '(latest commit)'} to {repo}")
-    claude = shutil.which("claude")
-    if claude:
-        subprocess.run([claude, "plugin", "marketplace", "update", "whileagent"], capture_output=True, timeout=60)
+    if not installed:
+        refresh_src(git)
+    update_claude_plugin()
     if was_running and not (STATE / "off").exists():
         launch(quiet=True)
         print("✓ restarted the app")
     return 0
+
+
+def refresh_src(git: str | None) -> None:
+    """Run from a development folder: also bring ~/.whileagent/src up to date when it's there, because Claude Code
+    installs its plugin from that copy (its 'whileagent' marketplace). It follows releases, like any installed copy."""
+    if not (SRC / ".git").exists() or not git:
+        return
+    tag = latest_release() if CHANNEL == "release" else None
+    if tag:
+        code, current = git_out(git, SRC, "describe", "--tags", "--exact-match")
+        if code == 0 and current == tag:
+            return
+        code, msg = git_out(git, SRC, "fetch", "--quiet", "--depth", "1", "origin", f"refs/tags/{tag}:refs/tags/{tag}")
+        if code == 0 and git_out(git, SRC, "merge-base", "--is-ancestor", tag, "HEAD")[0] == 0:
+            return                               # already newer than the release (e.g. following main): never go back
+        if code == 0:
+            code, msg = git_out(git, SRC, "checkout", "--quiet", tag)
+    else:
+        code, msg = git_out(git, SRC, "fetch", "--quiet", "--depth", "1", "origin", "main")
+        if code == 0:
+            code, msg = git_out(git, SRC, "checkout", "--quiet", "-B", "main", "FETCH_HEAD")
+    print(f"✓ updated {SRC} too (Claude Code installs from it)" if code == 0 else f"! could not update {SRC}:\n{msg}")
+
+
+def update_claude_plugin() -> None:
+    """Have Claude Code pick up the new version (its marketplace, then the plugin), if it has WhileAgent."""
+    claude = shutil.which("claude")
+    if not claude:
+        return
+    try:
+        subprocess.run([claude, "plugin", "marketplace", "update", "whileagent"], capture_output=True, timeout=60)
+        r = subprocess.run([claude, "plugin", "update", "whileagent@whileagent"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    out = (r.stdout + r.stderr).strip()
+    m = re.search(r"from (\S+) to (\S+)", out)
+    if r.returncode == 0 and m:
+        print(f"✓ Claude Code plugin updated ({m.group(1)} → {m.group(2)}): start a new Claude session to use it")
+    elif r.returncode == 0:
+        print("✓ Claude Code plugin is up to date")
 
 
 def install_command() -> None:
