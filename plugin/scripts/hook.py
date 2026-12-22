@@ -137,7 +137,12 @@ def from_cursor(payload: bytes) -> bool:
     except ValueError:
         data = {}
     # (Not the environment: 'claude' started in Cursor's terminal inherits Cursor's variables.)
-    return isinstance(data, dict) and ("cursor_version" in data or ("conversation_id" in data and "session_id" not in data))
+    if not isinstance(data, dict):
+        return False
+    # Fields only Cursor sends. (Cursor now also sends Claude-style ones such as session_id, so those prove nothing.)
+    if any(k in data for k in ("cursor_version", "conversation_id", "generation_id", "workspace_roots")):
+        return True
+    return "/.cursor/" in str(data.get("transcript_path") or "").replace("\\", "/")
 
 
 def cursor_hooks_installed() -> bool:
