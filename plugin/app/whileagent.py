@@ -39,6 +39,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import userapps
 import winwindow
 from anki import AnkiError, convert as anki_convert
 from storage import DB, Decks, Stats, Store
@@ -53,7 +54,10 @@ MEDIA_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                ".webm": "audio/webm", ".mp4": "audio/mp4"}
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png",
-         ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".wav": "audio/wav"}
+         ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".mjs": "text/javascript; charset=utf-8",
+         ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+         ".gif": "image/gif", ".webp": "image/webp", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".woff": "font/woff",
+         ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf"}
 HIDE_DELAY = 1.6  # seconds the "done" card stays up before the window hides
 DEFAULTS = {"delay": 5, "focus": False, "idle": 3, "menubar": True, "hidden": [], "pick": "last", "labels": False}   # idle: seconds without typing before the popup may appear (0 = off)
 CONTROL_HEADER = "X-WhileAgent"   # required on every POST: pages from other origins can't send it without our consent
@@ -398,6 +402,16 @@ class Handler(BaseHTTPRequestHandler):
             if re.fullmatch(r"anki-[0-9a-f]{12}", deck_id):
                 shutil.rmtree(MEDIA / deck_id, ignore_errors=True)
             return self.reply(204 if found else 404)
+        if u.path in ("/appstore/get", "/appstore/remove"):
+            app_id = (urllib.parse.parse_qs(u.query).get("id") or [""])[0]
+            try:
+                if u.path == "/appstore/get":
+                    m, _ = userapps.get(app_id)
+                    return self.send_json({"ok": True, "id": m["id"], "name": m["name"], "kind": m.get("kind", "game")})
+                done = userapps.remove(app_id)
+                return self.send_json({"ok": True} if done else {"error": f"no added app called {app_id}"}, 200 if done else 404)
+            except userapps.AppError as e:
+                return self.send_json({"error": str(e).splitlines()[0]}, 502)
         if u.path == "/clipboard":
             return self.reply(204 if copy_to_clipboard(raw[:200_000].decode("utf-8", "replace")) else 501)
         if u.path == "/quit":
@@ -432,6 +446,43 @@ class Handler(BaseHTTPRequestHandler):
             snap = self.state.snapshot()
             snap.update(config=self.ctl.config, pid=os.getpid())
             return self.send_json(snap)
+        if u.path == "/appstore/catalog":
+            # the store's apps (userapps.catalog), each with what you can do: get, update, installed…
+            fresh = "fresh=1" in (u.query or "")
+            try:
+                apps, note = userapps.catalog(fresh=fresh)
+            except userapps.AppError as e:
+                return self.send_json({"apps": [], "error": str(e)})
+            out = [{k: a.get(k) for k in ("id", "name", "version", "author", "icon", "color", "kind", "description",
+                                          "permissions", "size")}
+                   | {"image": bool(a.get("image_url")), "state": userapps.state_of(a), "installed": userapps.installed_version(a["id"])}
+                   for a in apps]
+            return self.send_json({"apps": out, "note": note})
+        m = re.fullmatch(r"/appstore/image/([a-z][a-z0-9-]{1,31})", u.path)
+        if m:
+            got = userapps.image(m.group(1))
+            if not got:
+                return self.reply(404)
+            data, ext = got
+            self.send_response(200)
+            self.send_header("Content-Type", TYPES.get("." + ext, "application/octet-stream"))
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "private, max-age=3600")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if u.path == "/applets/index.json":
+            # the built-in apps, then the ones you added (userapps.py)
+            ids = userapps.builtin_ids()
+            return self.send_json(ids + [i for i in userapps.added() if i not in ids])
+        if u.path == "/applets/added.json":
+            # which apps you added, and which run from a folder you're working in (the shell marks them)
+            return self.send_json({i: {"dev": a["dev"]} for i, a in userapps.added().items()})
+        m = re.fullmatch(r"/applets/([a-z][a-z0-9-]{1,31})/(.*)", u.path)
+        if m and m.group(1) not in userapps.builtin_ids():
+            return self.send_added_app(m.group(1), urllib.parse.unquote(m.group(2)) or "index.html")
         if u.path == "/":
             self.send_response(302)
             self.send_header("Location", "/shell/")
@@ -449,6 +500,34 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Content-Type", TYPES.get(f.suffix, "application/octet-stream"))
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def send_added_app(self, app_id: str, rel: str):
+        """A file of an app you added. Unlike built-in apps, its pages may load only its own files and the SDK:
+        no internet, no other part of WhileAgent (APP_CSP)."""
+        root = userapps.root_of(app_id)
+        if root is None:
+            return self.reply(404)
+        f = (root / rel).resolve()
+        if f.is_dir():
+            f = f / "index.html"
+        if not f.is_relative_to(root) or not f.is_file() or any(part.startswith(".") for part in f.relative_to(root).parts):
+            return self.reply(404)
+        data = f.read_bytes()
+        self.send_response(200)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Content-Type", TYPES.get(f.suffix.lower(), "application/octet-stream"))
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        port = self.server.server_port
+        own = " ".join(f"http://{h}:{port}/applets/{app_id}/" for h in ("127.0.0.1", "localhost"))
+        sdk = " ".join(f"http://{h}:{port}/shell/sdk.js" for h in ("127.0.0.1", "localhost"))
+        self.send_header("Content-Security-Policy",
+                         f"default-src 'none'; script-src {own} {sdk} 'unsafe-inline'; style-src {own} 'unsafe-inline'; "
+                         f"img-src {own} data: blob:; media-src {own} data: blob:; font-src {own} data:; connect-src {own}; "
+                         "frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
@@ -495,6 +574,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
 

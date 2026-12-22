@@ -203,12 +203,171 @@ class Control(Home):
 
 
 @unittest.skipUnless(shutil.which("uv"), "needs uv to run the app")
+def make_app(folder: Path, **manifest) -> Path:
+    """A small valid app in `folder`; manifest fields can be overridden (None removes one)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    m = {"name": "Test app", "icon": "🧪", "kind": "game", "version": "1.0.0", "description": "A test.",
+         "entry": "index.html", "permissions": ["storage"], **manifest}
+    (folder / "manifest.json").write_text(json.dumps({k: v for k, v in m.items() if v is not None}), encoding="utf-8")
+    (folder / "index.html").write_text('<!DOCTYPE html><script src="/shell/sdk.js"></script><p>hi</p>', encoding="utf-8")
+    return folder
+
+
+class Apps(Home):
+    """Apps you add: whileagent check / add / dev / remove / apps (plugin/app/userapps.py)."""
+
+    def ctl(self, *args):
+        return run([SCRIPTS / "ctl.py", *args], self.home, WHILEAGENT_COMMAND="whileagent", WHILEAGENT_PORT=str(free_port()))
+
+    def test_check_accepts_a_good_app_and_explains_a_bad_one(self):
+        good = make_app(self.home / "src" / "my-game")
+        r = self.ctl("check", good)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("my-game", r.stdout)
+        bad = make_app(self.home / "src" / "bad", id="sudoku", kind="toy", permissions=["camera"], version=None)
+        (bad / "tool.exe").write_bytes(b"MZ")
+        r = self.ctl("check", bad)
+        self.assertEqual(r.returncode, 1)
+        for words in ("built-in", '"kind"', '"permissions"', "tool.exe", '"version"'):
+            self.assertIn(words, r.stdout)
+
+    def test_add_list_remove_keeps_nothing_behind(self):
+        src = make_app(self.home / "src" / "hello")
+        (src / ".DS_Store").write_bytes(b"x")
+        r = self.ctl("add", src)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        copy = self.home / ".whileagent" / "applets" / "hello"
+        self.assertEqual(sorted(p.name for p in copy.iterdir()), ["index.html", "manifest.json"])
+        self.assertIn("hello", self.ctl("apps").stdout)
+        r = self.ctl("remove", "hello")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(copy.exists())
+        self.assertTrue(src.exists(), "the original folder must stay")
+        self.assertEqual(self.ctl("remove", "sudoku").returncode, 1, "built-in apps can't be removed")
+
+    def test_zip_is_unpacked_safely(self):
+        import zipfile
+        good = self.home / "good.zip"
+        with zipfile.ZipFile(good, "w") as z:
+            src = make_app(self.home / "src" / "zipped")
+            for f in src.iterdir():
+                z.write(f, f"zipped/{f.name}")
+        self.assertEqual(self.ctl("add", good).returncode, 0)
+        self.assertTrue((self.home / ".whileagent" / "applets" / "zipped" / "index.html").is_file())
+        evil = self.home / "evil.zip"
+        with zipfile.ZipFile(evil, "w") as z:
+            z.writestr("../../escaped.txt", "x")
+            z.writestr("manifest.json", "{}")
+        r = self.ctl("add", evil)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("unsafe path", r.stdout)
+        self.assertFalse(any(self.home.parent.glob("escaped.txt")) or (self.home / "escaped.txt").exists())
+
+    def test_store_apps_are_valid(self):
+        # apps/ holds the apps you download rather than get built in (docs/STORE.md)
+        folders = [d for d in (ROOT / "apps").iterdir() if d.is_dir()]
+        self.assertTrue(folders)
+        for d in folders:
+            r = self.ctl("check", d)
+            self.assertEqual(r.returncode, 0, f"{d.name}: {r.stdout}")
+            self.assertNotIn("!", r.stdout, f"{d.name} has warnings: {r.stdout}")
+
+    def test_dev_folder_is_used_in_place(self):
+        src = make_app(self.home / "src" / "wip", kind="learn")
+        self.assertEqual(self.ctl("dev", src).returncode, 0)
+        links = json.loads((self.home / ".whileagent" / "dev-apps.json").read_text(encoding="utf-8"))
+        self.assertEqual(Path(links["wip"]), src.resolve())
+        self.assertIn("your folder", self.ctl("apps").stdout)
+        self.assertEqual(self.ctl("remove", "wip").returncode, 0)
+        self.assertFalse((self.home / ".whileagent" / "dev-apps.json").exists())
+        self.assertTrue((src / "index.html").exists(), "removing a dev app must not touch its folder")
+
+
+class Store(Home):
+    """whileagent get: downloads from a store (a local one here), checks the sha256, installs; works from the saved list offline."""
+
+    def setUp(self):
+        super().setUp()
+        import functools, hashlib, threading, zipfile
+        from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+        site = self.home / "site" / "store"
+        site.mkdir(parents=True)
+        src = make_app(self.home / "src" / "puzzle", id="puzzle")
+        with zipfile.ZipFile(site / "puzzle-1.0.0.zip", "w") as z:
+            for f in src.iterdir():
+                z.write(f, f"puzzle/{f.name}")
+        data = (site / "puzzle-1.0.0.zip").read_bytes()
+        (site / "catalog.json").write_text(json.dumps({"format": 1, "apps": [
+            {"id": "puzzle", "name": "Test app", "version": "1.0.0", "kind": "game", "icon": "🧪", "description": "A test.",
+             "permissions": ["storage"], "zip": "puzzle-1.0.0.zip", "size": len(data), "sha256": hashlib.sha256(data).hexdigest()},
+            {"id": "broken", "name": "No checksum", "version": "1.0.0", "zip": "x-1.0.0.zip"}]}), encoding="utf-8")
+        handler = functools.partial(SimpleHTTPRequestHandler, directory=str(self.home / "site"))
+        handler.log_message = lambda *a: None
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.store = f"http://127.0.0.1:{self.server.server_address[1]}/store/"
+
+    def stop_store(self):
+        if self.server:
+            self.server.shutdown()
+            self.server.server_close()
+            self.server = None
+
+    def tearDown(self):
+        self.stop_store()
+        super().tearDown()
+
+    def ctl(self, *args, store=None):
+        return run([SCRIPTS / "ctl.py", *args], self.home, WHILEAGENT_COMMAND="whileagent",
+                   WHILEAGENT_STORE=store or self.store, WHILEAGENT_PORT=str(free_port()))
+
+    def test_get_lists_installs_and_offers_updates(self):
+        r = self.ctl("apps")
+        self.assertIn("whileagent get puzzle", r.stdout)
+        self.assertNotIn("broken", r.stdout, "entries without a checksum are ignored")
+        r = self.ctl("get", "puzzle")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        manifest = self.home / ".whileagent" / "applets" / "puzzle" / "manifest.json"
+        self.assertTrue(manifest.is_file())
+        self.assertIn("(installed)", self.ctl("apps").stdout)
+        m = json.loads(manifest.read_text(encoding="utf-8")); m["version"] = "0.5.0"
+        manifest.write_text(json.dumps(m), encoding="utf-8")
+        self.assertIn("update: whileagent get puzzle", self.ctl("apps").stdout)
+        self.assertEqual(self.ctl("get", "puzzle").returncode, 0)
+        self.assertEqual(json.loads(manifest.read_text(encoding="utf-8"))["version"], "1.0.0")
+
+    def test_a_changed_download_is_refused(self):
+        with open(self.home / "site" / "store" / "puzzle-1.0.0.zip", "ab") as f:
+            f.write(b"tampered")
+        r = self.ctl("get", "puzzle")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("doesn't match", r.stdout)
+        self.assertFalse((self.home / ".whileagent" / "applets" / "puzzle").exists())
+
+    def test_offline_uses_the_saved_list(self):
+        self.ctl("apps")                                       # saves the list
+        saved = self.home / ".whileagent" / "store" / "catalog.json"
+        d = json.loads(saved.read_text(encoding="utf-8")); d["fetched"] = 0
+        saved.write_text(json.dumps(d), encoding="utf-8")
+        self.stop_store()
+        r = self.ctl("apps")
+        self.assertIn("Offline", r.stdout)
+        self.assertIn("puzzle", r.stdout)
+        self.assertEqual(self.ctl("get", "nope").returncode, 1)
+
+    def test_only_https_stores(self):
+        r = self.ctl("get", "puzzle", store="http://example.com/store/")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("not a safe address", r.stdout)
+
+
 class App(Home):
     def test_app_starts_and_follows_an_agent(self):
         port = free_port()
         base = f"http://127.0.0.1:{port}"
         (self.home / ".whileagent").mkdir()
         (self.home / ".whileagent" / "config.json").write_text('{"delay": 1, "idle": 0, "menubar": false}')
+        make_app(self.home / ".whileagent" / "applets" / "added-one")
         log = open(self.home / "app.log", "w", encoding="utf-8")
         # cp1252 output: the app crashed on its first line (⏳) when the hook started it on Windows.
         proc = subprocess.Popen([shutil.which("uv"), "run", "--quiet", "--project", str(APP), "whileagent",
@@ -243,6 +402,12 @@ class App(Home):
                 return False
 
             self.assertFalse(health["working"])
+            # an app you added is listed and served, with the policy that keeps it offline
+            self.assertIn("added-one", get("/applets/index.json"))
+            with urllib.request.urlopen(base + "/applets/added-one/", timeout=2) as r:
+                csp = r.headers["Content-Security-Policy"]
+            self.assertIn("connect-src http://127.0.0.1", csp)
+            self.assertIn("default-src 'none'", csp)
             self.assertEqual(post("/hook/start?agent=cursor", b'{"conversation_id": "c1"}'), 204)
             self.assertTrue(becomes(True), "not working after start")
             post("/hook/stop?agent=cursor", b'{"conversation_id": "c1"}')

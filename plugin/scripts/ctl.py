@@ -38,6 +38,8 @@ SRC = STATE / "src"                                          # where the install
 # Installed copies follow GitHub releases (WHILEAGENT_CHANNEL=main: the latest commit instead).
 # A development folder (any git folder other than ~/.whileagent/src) always just does git pull.
 CHANNEL = os.environ.get("WHILEAGENT_CHANNEL") or "release"
+sys.path.insert(0, str(APP))
+import userapps  # noqa: E402  (apps you add: plugin/app/userapps.py, standard library only)
 
 
 def latest_release() -> str | None:
@@ -172,6 +174,7 @@ def status():
 
 DATA = ("config.json", "whileagent.db", "whileagent.db-wal", "whileagent.db-shm",    # your settings and progress
         "media",                                                                          # imported decks' pictures and sounds
+        "applets", "dev-apps.json",                                                       # apps you added
         "stats.json", "storage.json", "stats.json.imported", "storage.json.imported")    # (older versions)
 
 
@@ -415,6 +418,104 @@ def remove_command() -> bool:
         return False
 
 
+# ---------------------------------------------------------------- apps you add (see plugin/app/userapps.py)
+
+def apps() -> int:
+    builtin = userapps.builtin_ids()
+    print("Built in: " + ", ".join(builtin))
+    added = userapps.added()
+    if not added:
+        print("Added: none yet. Add one with: whileagent add <folder or .zip>")
+    for app_id, a in added.items():
+        m, errors, _ = userapps.check(a["root"], app_id)
+        name = (m or {}).get("name") or app_id
+        where = f"your folder {a['root']}" if a["dev"] else "installed"
+        print(f"  {app_id:<14} {name} ({where})" + (f"  ! broken: {errors[0]}" if errors else ""))
+    try:
+        store, note = userapps.catalog()
+    except userapps.AppError as e:
+        print(f"Store: {e}")
+        return 0
+    store = [a for a in store if userapps.state_of(a) != "builtin"]
+    if store:
+        print("In the store" + (f" ({note.rstrip('.')})" if note else "") + ":")
+        for a in store:
+            st = userapps.state_of(a)
+            tag = {"get": "whileagent get " + a["id"], "update": f"update: whileagent get {a['id']}",
+                   "installed": "installed", "dev": "your folder"}[st]
+            print(f"  {a['id']:<14} {a['name']} {a['version']}  ({tag})")
+    return 0
+
+
+def get_app(app_id: str | None) -> int:
+    if not app_id:
+        print("usage: whileagent get <app>   (see: whileagent apps)", file=sys.stderr)
+        return 2
+    print(f"Getting {app_id} from the store…", flush=True)
+    try:
+        m, warnings = userapps.get(app_id)
+    except userapps.AppError as e:
+        print(f"✗ {e}")
+        return 1
+    print(f"✓ {m['name']} {m.get('version', '')} is ready: it's in the {'Learn' if m.get('kind') == 'learn' else 'Games'} tab.")
+    return 0
+
+
+def report(errors: list[str], warnings: list[str]) -> None:
+    for e in errors:
+        print(f"  ✗ {e}")
+    for w in warnings:
+        print(f"  ! {w}")
+
+
+def check_app(target: str | None) -> int:
+    if not target:
+        print("usage: whileagent check <folder>", file=sys.stderr)
+        return 2
+    m, errors, warnings = userapps.check(Path(target).expanduser())
+    if errors:
+        print(f"✗ {target} is not ready:")
+        report(errors, warnings)
+        return 1
+    print(f"✓ {m['name']} ({m['id']}) is a valid WhileAgent app")
+    report([], warnings)
+    return 0
+
+
+def add_app(target: str | None, as_dev: bool) -> int:
+    if not target:
+        print(f"usage: whileagent {'dev' if as_dev else 'add'} <folder{'' if as_dev else ' or .zip'}>", file=sys.stderr)
+        return 2
+    try:
+        m, warnings = (userapps.dev if as_dev else userapps.add)(Path(target))
+    except userapps.AppError as e:
+        print(f"✗ can't add {target}:")
+        report(str(e).splitlines(), [])
+        return 1
+    if as_dev:
+        print(f"✓ {m['name']} runs from {Path(target).expanduser().resolve()}: edit its files, reopen it to see changes")
+    else:
+        print(f"✓ added {m['name']} ({m['id']})")
+    report([], warnings)
+    print(f"  It's in the {'Learn' if m.get('kind') == 'learn' else 'Games'} tab" + (" (open the tab again if the window is open)." if running() else "."))
+    return 0
+
+
+def remove_app(app_id: str | None) -> int:
+    if not app_id:
+        print("usage: whileagent remove <app id>   (see: whileagent apps)", file=sys.stderr)
+        return 2
+    if app_id in userapps.builtin_ids():
+        print(f"{app_id} is built in; hide it in Settings instead.")
+        return 1
+    done = userapps.remove(app_id)
+    if not done:
+        print(f"no added app called {app_id} (see: whileagent apps)")
+        return 1
+    print(f"✓ {app_id}: {done}. Your progress in it is kept.")
+    return 0
+
+
 HELP = """WhileAgent: a quick game or a few flashcards while your coding agent works.
 
   {p} status                 is it running, and the settings
@@ -423,6 +524,12 @@ HELP = """WhileAgent: a quick game or a few flashcards while your coding agent w
   {p} setup cursor codex …   connect more agents (cursor, codex, copilot, droid, antigravity)
   {p} unsetup cursor …       disconnect agents
   {p} update                 get the latest WhileAgent
+  {p} apps                   list the apps, built in and added
+  {p} get <app>              get an app from the store (again: update it)
+  {p} add <folder|zip>       add an app from a folder or a zip
+  {p} remove <app>           remove an app you added (keeps your progress)
+  {p} dev <folder>           run an app you're making, straight from its folder
+  {p} check <folder>         is this folder a valid app?
   {p} uninstall              remove WhileAgent (keeps your progress)
   {p} uninstall --purge      remove it and your progress too
 
@@ -433,7 +540,8 @@ def hooks(action: str, agents: list[str]):
     subprocess.call([sys.executable, str(HERE / "setup_hooks.py"), action, *agents])
 
 
-COMMANDS = ("launch", "on", "off", "show", "status", "setup", "unsetup", "update", "uninstall", "install-command", "help")
+COMMANDS = ("launch", "on", "off", "show", "status", "setup", "unsetup", "update", "uninstall", "install-command", "help",
+            "apps", "get", "add", "remove", "dev", "check")
 
 
 def main(argv: list[str]) -> int:
@@ -470,6 +578,16 @@ def main(argv: list[str]) -> int:
         uninstall(purge="--purge" in argv[2:])
     elif cmd == "install-command":
         install_command()
+    elif cmd == "apps":
+        return apps()
+    elif cmd in ("add", "dev"):
+        return add_app(argv[2] if len(argv) > 2 else None, as_dev=cmd == "dev")
+    elif cmd == "get":
+        return get_app(argv[2] if len(argv) > 2 else None)
+    elif cmd == "remove":
+        return remove_app(argv[2] if len(argv) > 2 else None)
+    elif cmd == "check":
+        return check_app(argv[2] if len(argv) > 2 else None)
     return 0
 
 

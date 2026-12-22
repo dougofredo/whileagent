@@ -41,7 +41,12 @@ It also adds a **`whileagent` command** for your terminal:
 ```
 whileagent status          whileagent show           whileagent on / off
 whileagent setup cursor    whileagent uninstall      whileagent help
+whileagent apps            whileagent add <folder|zip>  whileagent dev <folder>
 ```
+
+More apps: **Games → + Get more** in the window (or `whileagent get reversi`). Make your own app: a folder with a
+`manifest.json` and a web page. `whileagent dev ./my-game` runs it straight from
+the folder; see [Build an applet](https://whileagent.app/build-an-applet/).
 
 Inside Claude Code the same things are `/whileagent:status`, `/whileagent:show`, `/whileagent:on`, `/whileagent:off`.
 
@@ -157,15 +162,17 @@ Principal; missed questions come back for review; every answer is verified by ru
 mouse or arrows + Enter), **Sudoku** (4×4 and 6×6 for short waits, 9×9 easy/medium/hard; every puzzle has exactly one solution
 and is solvable by logic alone, and medium and hard really need the harder techniques; notes, undo, hints, a clock that
 stops when you're not playing), **Word ladder** (change one letter at a time to turn one word into another, 3 to 5
-letters; any real word counts as a step, puzzles and hints use only everyday words, beat the par), **Pixel puzzle** (the default: fill squares from number clues to reveal a pixel picture; 16 original
-pictures, then endless random puzzles, each proven to have one answer you can reach by logic alone; pauses
-anytime and resumes where you left off), **Checkmate quiz** (find the mating move: 47 mate-in-1 and 29
+letters; any real word counts as a step, puzzles and hints use only everyday words, beat the par), **Checkmate quiz** (find the mating move: 47 mate-in-1 and 29
 mate-in-2 puzzles, starting with classic patterns like back-rank, smothered and Anastasia's mate. Every puzzle is
 checked by the built-in chess engine, any mating move is accepted, and in mate-in-2 the computer plays the most
 stubborn reply; hints, streaks, resumes mid-puzzle), **Next prompt** (a scratchpad for what to ask next: drafts save as you type, ⌘↵ saves to a list
 tagged with the project, one-click copy, and a copy card on the home screen when your agent is done),
 **Runner** (endless runner) and **Flashcards** (spaced repetition; add a deck as
 `web/applets/flashcards/decks/<id>.json` and list it in `decks/index.json`).
+
+In the store (**Games → + Get more**, or `whileagent get <app>`): **Reversi** (trap the computer's discs to turn them
+yours; Easy or Hard) and **Pixel puzzle** (fill squares from number clues to reveal a pixel picture; 16 original
+pictures, then endless random puzzles, each proven to have one answer you can reach by logic alone).
 
 **Anki decks:** Learn → *Find decks on AnkiWeb* to download any shared deck (`.apkg`), then *Import deck…*: it
 appears in Flashcards' deck menu. Old and new Anki formats work, including cloze cards, pictures and sounds

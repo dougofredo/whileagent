@@ -31,6 +31,10 @@ jobs:
         if: runner.os == 'Linux'
         run: node tests/dots_check.js
 
+      - name: Reversi rules and computer player
+        if: runner.os == 'Linux'
+        run: node tests/reversi_check.js
+
       - name: Install round trip (macOS, Linux)
         if: runner.os != 'Windows'
         shell: bash

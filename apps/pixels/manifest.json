@@ -1,5 +1,8 @@
 {
+  "id": "pixels",
   "name": "Pixel puzzle",
+  "version": "1.0.0",
+  "author": "WhileAgent",
   "icon": "🧩",
   "kind": "game",
   "color": 275,

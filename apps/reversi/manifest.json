@@ -1,0 +1,13 @@
+{
+  "id": "reversi",
+  "name": "Reversi",
+  "version": "1.0.0",
+  "author": "WhileAgent",
+  "icon": "⚫",
+  "image": "icon.svg",
+  "kind": "game",
+  "color": 168,
+  "description": "Place a disc to trap the computer's discs in a line and turn them yours. Most discs at the end wins. Easy or Hard.",
+  "entry": "index.html",
+  "permissions": ["storage"]
+}

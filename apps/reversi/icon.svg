@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Reversi app icon: four discs of the opening position, two amber and two blue, one turning over -->
+  <defs>
+    <radialGradient id="a" cx="35%" cy="30%"><stop offset="0" stop-color="#ffd27a"/><stop offset=".6" stop-color="#ffb43c"/><stop offset="1" stop-color="#c9820f"/></radialGradient>
+    <radialGradient id="b" cx="35%" cy="30%"><stop offset="0" stop-color="#d0e0ff"/><stop offset=".6" stop-color="#8fb5ff"/><stop offset="1" stop-color="#3f6cc9"/></radialGradient>
+  </defs>
+  <circle cx="19" cy="19" r="12" fill="url(#b)"/>
+  <circle cx="45" cy="19" r="12" fill="url(#a)"/>
+  <circle cx="19" cy="45" r="12" fill="url(#a)"/>
+  <ellipse cx="45" cy="45" rx="6" ry="12" fill="url(#b)"/>
+</svg>

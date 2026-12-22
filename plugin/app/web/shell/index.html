@@ -100,6 +100,23 @@
   .tile .name { font-weight:600; font-size:12.5px; line-height:1.2; text-align:center; max-width:100%;
                 display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .tile .meta { min-height:15px; font:11px var(--mono); color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  .tile.more .ico { background:transparent; border:1.5px dashed var(--line2); box-shadow:none; color:var(--dim); font-size:26px; font-weight:300; }
+  .tile.more:hover .ico { border-color:var(--sand); color:var(--sand); }
+  .tile .meta.state-update { color:var(--sand); }
+  .tile .meta.state-installed { color:var(--ok); }
+  .tile.sel { background:var(--panel); border-color:var(--line2); }
+  #storeHead { display:flex; align-items:center; gap:10px; margin-bottom:4px; }
+  #storeHead h2 { margin:0; flex:1; }
+  #storeNote { font-size:12px; color:var(--dim); min-height:16px; margin:2px 0 8px; }
+  #storeNote.err { color:#ff8a8a; } #storeNote.ok { color:var(--ok); }
+  #storeInfo { margin-top:10px; padding:12px 14px; border:1px solid var(--line); border-radius:var(--r); background:var(--panel); display:flex; gap:14px; align-items:flex-start; }
+  #storeInfo[hidden] { display:none; }
+  #storeInfo .txt { flex:1; min-width:0; }
+  #storeInfo .t { font-weight:650; font-size:14px; }
+  #storeInfo .by { font:11.5px var(--mono); color:var(--faint); margin:1px 0 6px; }
+  #storeInfo .d { color:var(--dim); font-size:12.5px; }
+  #storeInfo .perm { color:var(--faint); font-size:11.5px; margin-top:6px; }
+  #storeInfo .acts { display:flex; flex-direction:column; gap:6px; flex:none; min-width:92px; }
   .appinfo { margin-top:10px; min-height:36px; padding:8px 10px; border-radius:var(--r); font-size:12px; color:var(--faint);
              border:1px dashed var(--line); }
   .appinfo b { color:var(--text); font-weight:600; }
@@ -113,6 +130,7 @@
   #nextCard .desc { color:var(--text); }
   .pill { font:600 11.5px var(--ui); padding:4px 10px; border-radius:999px; border:1px solid var(--line2); background:var(--panel2); color:var(--text); }
   .pill:hover { border-color:var(--sand); }
+  .pill:disabled { opacity:.6; cursor:default; }
   .pill.primary { background:var(--sand); border-color:var(--sand); color:#1a1408; }
   a.pill { text-decoration:none; }
   #anki .row { display:flex; align-items:center; gap:8px; margin:10px 0; flex-wrap:wrap; }
@@ -252,6 +270,13 @@
         <div class="list" id="ankiList"></div>
       </div></section>
 
+    <section class="page" id="page-store">
+      <div id="storeHead"><h2>Get more</h2><button class="pill" id="storeBack">‹ Back</button></div>
+      <div class="sub">Free apps for WhileAgent, read by us before they're listed. They work offline and only see their own data.</div>
+      <div id="storeNote"></div>
+      <div class="apps" id="list-store"></div>
+      <div id="storeInfo" hidden><div class="txt"><div class="t"></div><div class="by"></div><div class="d"></div><div class="perm"></div></div><div class="acts"></div></div>
+    </section>
     <section class="page" id="page-today">
       <h2>Time reclaimed</h2>
       <div id="bigNum">0 min</div>
@@ -381,13 +406,35 @@ async function loadApplets() {
   try { const cfg = (await (await fetch('/health')).json()).config || {}; hidden = new Set(cfg.hidden || []); pickMode = cfg.pick === 'smart' ? 'smart' : 'last'; document.body.classList.toggle('labels', !!cfg.labels); } catch (e) {}
   // Health's cooldowns start counting from your first day with WhileAgent, so nothing is "due" right after installing
   if (!localStorage.getItem('whileagent:health:since')) keep('whileagent:health:since', JSON.stringify(Date.now()));
-  const ids = await (await fetch('/applets/index.json')).json();
-  for (const id of ids) {
-    try { applets.push({ id, ...(await (await fetch(`/applets/${id}/manifest.json`)).json()) }); } catch (e) { /* skip broken */ }
-  }
+  applets = await fetchApplets();
   current = lastGame();
   if (current) frame.src = entryOf(current);
 }
+// Built-in apps, then the ones you added (whileagent add / whileagent dev); a broken one is skipped.
+async function fetchApplets() {
+  const [ids, added] = await Promise.all([fetch('/applets/index.json').then((r) => r.json()),
+                                          fetch('/applets/added.json').then((r) => r.json()).catch(() => ({}))]);
+  const list = await Promise.all(ids.map(async (id) => {
+    try { return { ...(await (await fetch(`/applets/${id}/manifest.json`)).json()), id, added: !!added[id], dev: !!(added[id] || {}).dev }; }
+    catch (e) { return null; }
+  }));
+  return list.filter((a) => a && a.name);
+}
+// Apps added or removed while the window is open show up the next time you look at Games or Learn.
+let refreshing = null;
+function refreshApplets() {
+  if (refreshing) return refreshing;
+  refreshing = fetchApplets().then((list) => {
+    const sig = (l) => JSON.stringify(l.map((a) => [a.id, a.name, a.icon, a.image, a.color, a.kind, a.description, a.dev]));
+    if (sig(list) !== sig(applets)) {
+      applets = list;
+      if (current && !info(current).id) { current = lastGame(); frame.src = current ? entryOf(current) : 'about:blank'; }
+      if (view === 'games' || view === 'learn') renderLists();
+    }
+  }).catch(() => {}).finally(() => { refreshing = null; });
+  return refreshing;
+}
+addEventListener('focus', () => refreshApplets());
 function lastGame() {     // the last game or learning applet you used
   const id = localStorage.getItem('whileagent:lastplay');
   return shown().some((a) => a.id === id && PLAYABLE(a)) ? id : shown().find(PLAYABLE)?.id;
@@ -427,14 +474,16 @@ function statFor(a) {
     const name = ankiDecks.find((x) => x.id === deck)?.name || deck;
     return `${name} · ${d ? Object.values(d.progress || {}).filter((p) => p.box >= 3).length : 0} learned`;
   }
-  if (a.id === 'pixels') { const st = g('stats'); return st && st.solved ? `${st.solved} solved` : 'new'; }
   if (a.id === 'codequiz') { const d = g('data'); if (!d || !d.xp) return 'new'; const R = [[2500,'Principal'],[1400,'Staff'],[700,'Senior'],[300,'Mid-level'],[100,'Junior'],[0,'Intern']]; return `${R.find(([x]) => d.xp >= x)[1]} · ${d.xp} XP`; }
   if (a.id === 'sudoku') { const st = g('stats') || {}; const n = Object.values(st).reduce((x, v) => x + (v.solved || 0), 0); return n ? `${n} solved` : 'new'; }
   if (a.id === 'words') { const st = g('stats'); return st && st.solved ? `${st.solved} solved · ${st.perfect} at par` : 'new'; }
   if (a.id === 'chess') { const st = g('stats'); return st && st.solved ? `${st.solved} solved · best streak ${st.best || 0}` : 'new'; }
   if (a.id === 'dots') { const st = g('stats') || {}; const v = Object.values(st); const won = v.reduce((x, t) => x + (t.won || 0), 0), played = v.reduce((x, t) => x + (t.won || 0) + (t.lost || 0) + (t.drawn || 0), 0); return played ? `${won} won of ${played}` : 'new'; }
   if (a.id === 'scratchpad') { const n = (g('notes') || []).length; return `${n} saved`; }
-  return '';
+  // any app: the line it saved as "tile" (WhileAgent.store.set('tile', '3 won of 5')), for apps you add
+  if (a.id === 'pixels' && !g('tile')) { const st = g('stats'); if (st && st.solved) return `${st.solved} solved`; }   // progress from before it moved to the store
+  const t = g('tile');
+  return typeof t === 'string' ? t.slice(0, 40) : '';
 }
 // The tile colour: the manifest's "color" (any CSS hue 0–360, or a #rrggbb colour), else one derived from the id.
 function hueOf(a) {
@@ -463,13 +512,14 @@ function appletTile(a, info) {
   b.style.setProperty('--h', hueOf(a));
   const ico = b.querySelector('.ico');
   if (typeof a.image === 'string' && /^[\w-]+\.(svg|png|webp)$/.test(a.image)) {   // its own picture icon, else the emoji
-    const img = Object.assign(document.createElement('img'), { src: `/applets/${a.id}/${a.image}`, alt: '' });
+    const img = Object.assign(document.createElement('img'), { src: `/applets/${a.id}/${a.image}${a.dev ? `?t=${Date.now()}` : ''}`, alt: '' });
     img.onerror = () => { ico.textContent = a.icon || '▪'; };
     ico.replaceChildren(img);
   } else ico.textContent = a.icon || '▪';
   b.querySelector('.name').textContent = a.name;
   const stat = statFor(a), meta = b.querySelector('.meta');
-  meta.textContent = stat === 'new' ? '' : shortStat(a, stat);
+  meta.textContent = a.dev && (!stat || stat === 'new') ? 'your folder' : stat === 'new' ? '' : shortStat(a, stat);
+  if (a.dev) b.title = 'Runs from a folder on your computer (whileagent dev); changes show the next time you open it.';
   const full = stat && stat !== 'new' ? ` (${stat})` : '';
   b.setAttribute('aria-label', `${a.name}${full}. ${a.description || ''}`);
   const show = () => { info.replaceChildren(Object.assign(document.createElement('b'), { textContent: a.name + full }), document.createTextNode(` · ${a.description || ''}`)); info.classList.add('on'); };
@@ -519,14 +569,100 @@ $('ankiFile').onchange = async (e) => {
   } catch (err) { ankiMsg('Import failed: is WhileAgent still running?', true); }
 };
 
+function moreTile(sec, info) {
+  const b = document.createElement('button');
+  b.className = 'tile more';
+  b.innerHTML = '<span class="ico">+</span><span class="name">Get more</span><span class="meta"></span>';
+  b.setAttribute('aria-label', 'Get more apps');
+  const show = () => { info.replaceChildren(Object.assign(document.createElement('b'), { textContent: 'Get more' }), document.createTextNode(' · More free games and learning apps from whileagent.app.')); info.classList.add('on'); };
+  const hide = () => { info.textContent = info.dataset.idle; info.classList.remove('on'); };
+  b.addEventListener('mouseenter', show); b.addEventListener('focus', show);
+  b.addEventListener('mouseleave', hide); b.addEventListener('blur', hide);
+  b.onclick = () => { storeFrom = sec; go('store'); };
+  return b;
+}
+
+// ---------------------------------------------------------------- the store (whileagent.app/store, see userapps.py)
+let storeFrom = 'games', storeApps = [], storeSel = null, storeBusy = '';
+const PERM_TEXT = { storage: 'saves its progress', 'agent-status': 'sees which agent is working, and the project name', clipboard: 'can copy text to your clipboard' };
+async function loadStore(fresh) {
+  const note = $('storeNote');
+  if (!storeApps.length) { note.textContent = 'Loading the store…'; note.className = ''; }
+  try {
+    const r = await (await fetch(`/appstore/catalog${fresh ? '?fresh=1' : ''}`)).json();
+    storeApps = (r.apps || []).filter((a) => a.state !== 'builtin');
+    note.className = r.error ? 'err' : '';
+    note.textContent = r.error ? `Can't reach the store right now (${r.error.replace(/^can't reach the store \(|\)$/g, '')}). Check your connection and try again.`
+                     : r.note || (storeApps.length ? '' : 'Nothing new in the store yet: come back soon.');
+  } catch (e) { note.className = 'err'; note.textContent = 'Is WhileAgent still running?'; }
+  if (!storeApps.some((a) => a.id === storeSel)) storeSel = storeApps.length ? storeApps[0].id : null;
+  renderStore();
+}
+function renderStore() {
+  const STATE = { installed: 'installed', update: 'update', dev: 'your folder', get: '' };
+  $('list-store').replaceChildren(...storeApps.map((a) => {
+    const b = document.createElement('button');
+    b.className = 'tile' + (a.id === storeSel ? ' sel' : '');
+    b.innerHTML = '<span class="ico"></span><span class="name"></span><span class="meta"></span>';
+    b.style.setProperty('--h', hueOf(a));
+    const ico = b.querySelector('.ico');
+    if (a.image) {
+      const img = Object.assign(document.createElement('img'), { src: `/appstore/image/${a.id}`, alt: '' });
+      img.onerror = () => { ico.textContent = a.icon || '▪'; };
+      ico.replaceChildren(img);
+    } else ico.textContent = a.icon || '▪';
+    b.querySelector('.name').textContent = a.name;
+    const meta = b.querySelector('.meta');
+    meta.textContent = storeBusy === a.id ? 'getting…' : STATE[a.state] || '';
+    meta.classList.add(`state-${a.state}`);
+    b.onclick = () => { storeSel = a.id; renderStore(); };
+    b.ondblclick = () => storeAction(a, a.state === 'get' || a.state === 'update' ? 'get' : 'open');
+    return b;
+  }));
+  const a = storeApps.find((x) => x.id === storeSel), box = $('storeInfo');
+  box.hidden = !a;
+  if (!a) return;
+  box.querySelector('.t').textContent = a.name;
+  const kb = a.size ? `${Math.max(1, Math.round(a.size / 1024))} KB` : '';
+  box.querySelector('.by').textContent = [a.author && `by ${a.author}`, `version ${a.version}`, kb, a.kind === 'learn' ? 'Learn' : 'Game'].filter(Boolean).join(' · ');
+  box.querySelector('.d').textContent = a.description || '';
+  const perms = (a.permissions || []).map((x) => PERM_TEXT[x] || x);
+  box.querySelector('.perm').textContent = perms.length ? `This app ${perms.join(', ')}.` : 'This app saves nothing and sees nothing else.';
+  const acts = box.querySelector('.acts'), btn = (label, cls, fn) => { const x = Object.assign(document.createElement('button'), { className: `pill ${cls}`, textContent: label }); x.onclick = fn; x.disabled = !!storeBusy; return x; };
+  const list = [];
+  if (storeBusy === a.id) list.push(btn('Getting…', 'primary', () => {}));
+  else if (a.state === 'get') list.push(btn('Get', 'primary', () => storeAction(a, 'get')));
+  else if (a.state === 'update') list.push(btn(`Update to ${a.version}`, 'primary', () => storeAction(a, 'get')), btn('Open', '', () => storeAction(a, 'open')));
+  else list.push(btn('Open', 'primary', () => storeAction(a, 'open')));
+  if (a.state === 'installed' || a.state === 'update') list.push(btn('Remove', '', () => storeAction(a, 'remove')));
+  acts.replaceChildren(...list);
+}
+async function storeAction(a, what) {
+  if (what === 'open') { await refreshApplets(); openApplet(a.id, 'user'); return; }
+  if (what === 'remove' && !confirm(`Remove ${a.name}? Your progress in it is kept, in case you get it again.`)) return;
+  storeBusy = what === 'get' ? a.id : ''; renderStore();
+  let msg, err = false;
+  try {
+    const r = await (await control(`/appstore/${what}?id=${encodeURIComponent(a.id)}`)).json();
+    err = !!r.error;
+    msg = r.error ? `${a.name}: ${r.error}` : what === 'get' ? `${a.name} is ready: it's in ${a.kind === 'learn' ? 'Learn' : 'Games'}.` : `Removed ${a.name}. Your progress is kept.`;
+  } catch (e) { err = true; msg = 'Is WhileAgent still running?'; }
+  storeBusy = '';
+  await refreshApplets();
+  await loadStore();
+  const note = $('storeNote');
+  note.textContent = msg; note.className = err ? 'err' : 'ok';
+}
+$('storeBack').onclick = () => go(storeFrom);
+
 function renderLists() {
   $('anki').hidden = !shown().some((x) => x.id === 'flashcards');
   for (const sec of ['games', 'learn']) {
     const items = shown().filter((a) => sectionOf(a) === sec), info = $(`info-${sec}`);
     info.dataset.idle = items.length ? 'Point at an app to see what it is. Click to open.' : '';
     info.textContent = info.dataset.idle; info.classList.remove('on');
-    info.hidden = !items.length;
-    $(`list-${sec}`).replaceChildren(...(items.length ? items.map((a) => appletTile(a, info)) : [Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Nothing here yet.' })]));
+    info.hidden = false;
+    $(`list-${sec}`).replaceChildren(...items.map((a) => appletTile(a, info)), moreTile(sec, info));
   }
 }
 
@@ -536,10 +672,11 @@ function go(v) {
   if (v === 'health') { const h = shown().find((a) => a.kind === 'health'); if (h) openApplet(h.id, 'user'); return; }
   view = v;
   renderView();
+  if (v === 'games' || v === 'learn') refreshApplets();
 }
 function openApplet(id, by) {
   if (!shown().some((a) => a.id === id)) return;
-  if (id !== current) { current = id; frame.src = entryOf(id); }
+  if (id !== current || (info(id).dev && by === 'user')) { current = id; frame.src = entryOf(id) + (info(id).dev ? `?t=${Date.now()}` : ''); }   // a folder you're working in: always the latest files
   if (PLAYABLE(info(id))) keep('whileagent:lastplay', id);
   openedBy = by;
   view = 'applet';
@@ -547,11 +684,12 @@ function openApplet(id, by) {
 }
 function renderView() {
   for (const p of document.querySelectorAll('.page')) p.classList.toggle('on', p.id === `page-${view}`);
-  const navOn = view === 'applet' ? sectionOf(info()) : view;
+  const navOn = view === 'applet' ? sectionOf(info()) : view === 'store' ? storeFrom : view;
   for (const n of document.querySelectorAll('.nav')) n.classList.toggle('on', n.dataset.view === navOn);
   if (view === 'games' || view === 'learn') renderLists();
   document.querySelector('.nav[data-view=health]').hidden = !shown().some((a) => a.kind === 'health');
   if (view === 'today') loadWeek();
+  if (view === 'store') loadStore();
   if (view === 'settings') loadSettings();
   if (view !== 'applet') dropToast('__agent');
   updatePlay();

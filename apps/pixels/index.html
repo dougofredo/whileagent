@@ -162,6 +162,7 @@ function save() {
   saveTimer = setTimeout(() => {
     WhileAgent.store.set('game', { size, name: pic.name, icon: pic.icon, grid: pic.grid, cells, solved });
     WhileAgent.store.set('stats', stats);
+    if (stats.solved) WhileAgent.store.set('tile', `${stats.solved} solved`);   // the line under its tile in WhileAgent
   }, 200);
 }
 WhileAgent.ready(() => {

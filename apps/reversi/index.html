@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reversi</title>
+<style>
+  :root { --bg:#14141f; --panel:#1d1e2e; --panel2:#24253a; --line:#2c2e47; --line2:#3a3d5e; --text:#ecebff; --dim:#8f8db0; --faint:#5d5b7c;
+          --you:#ffb43c; --cpu:#7aa7ff; --ok:#7dffa0; --bad:#ff7a7a; --board:#22243a; --cell:#2a2d48;
+          --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, system-ui, sans-serif;
+          --mono: ui-monospace, "SF Mono", Menlo, monospace; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text); font:13px/1.4 var(--ui); user-select:none; -webkit-user-select:none; }
+  body { display:flex; gap:16px; padding:10px 14px; align-items:safe center; justify-content:safe center; }
+
+  #wrap { flex:none; width:min(calc(100vh - 20px), 60vw); }
+  #board { display:grid; grid-template-columns:repeat(8, 1fr); gap:3px; padding:6px; border-radius:12px; aspect-ratio:1;
+           background:var(--board); border:1px solid var(--line2); }
+  .sq { position:relative; border-radius:5px; background:var(--cell); display:grid; place-items:center; }
+  .sq.legal { cursor:pointer; }
+  .sq.legal::after { content:''; width:22%; height:22%; border-radius:50%; background:#ffb43c55; transition:transform .1s; }
+  .sq.legal:hover::after, .sq.legal.cursor::after { transform:scale(1.6); background:#ffb43c99; }
+  .sq.cursor { outline:2px solid #ffd54a88; outline-offset:-2px; }
+  .disc { width:80%; height:80%; border-radius:50%; box-shadow:inset 0 -3px 0 #0005, inset 0 2px 0 #fff4, 0 2px 4px #0006; }
+  .disc.p1 { background:radial-gradient(circle at 35% 30%, #ffd27a, var(--you) 55%, #c9820f); }
+  .disc.p2 { background:radial-gradient(circle at 35% 30%, #b3ccff, var(--cpu) 55%, #3f6cc9); }
+  .disc.flip { animation:flip .32s ease-out; }
+  .disc.new { animation:drop .22s ease-out; }
+  .sq.last::before { content:''; position:absolute; width:12%; height:12%; border-radius:50%; background:#fff; opacity:.75; z-index:1; }
+  @keyframes flip { 0% { transform:scaleX(1); } 50% { transform:scaleX(0); } 100% { transform:scaleX(1); } }
+  @keyframes drop { 0% { transform:scale(.4); opacity:.4; } 100% { transform:scale(1); opacity:1; } }
+  @media (prefers-reduced-motion: reduce) { .disc.flip, .disc.new { animation:none; } }
+
+  #side { flex:1; min-width:160px; max-width:220px; display:flex; flex-direction:column; gap:9px; }
+  h1 { margin:0; font-size:15px; font-weight:650; }
+  #score { display:flex; align-items:center; gap:8px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+  #score .who { flex:1; display:flex; flex-direction:column; gap:1px; font-size:11px; color:var(--dim); }
+  #score .who b { font:700 22px var(--mono); }
+  #score .you b { color:var(--you); } #score .cpu { text-align:right; } #score .cpu b { color:var(--cpu); }
+  #score .who.turn { color:var(--text); }
+  #score .sep { color:var(--faint); }
+  .seg { display:flex; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:2px; }
+  .seg button { flex:1; border:0; background:transparent; color:var(--dim); font:600 11.5px var(--ui); padding:5px 0; border-radius:6px; cursor:pointer; }
+  .seg button.on { background:#2b2c45; color:var(--text); }
+  .btn { width:100%; font:600 12px var(--ui); padding:6px 0; border-radius:999px; border:1px solid var(--line2); background:var(--panel2); color:var(--text); cursor:pointer; }
+  .btn:hover { border-color:var(--you); }
+  #msg { min-height:36px; font-size:12.5px; color:var(--dim); }
+  #msg.ok { color:var(--ok); } #msg.bad { color:var(--bad); }
+  #record { font-size:11px; color:var(--faint); }
+  #keys { font-size:10.5px; color:var(--faint); }
+</style>
+</head>
+<body>
+  <div id="wrap"><div id="board" role="grid" aria-label="Reversi board"></div></div>
+  <div id="side">
+    <h1>Reversi</h1>
+    <div id="score">
+      <div class="who you" id="sYou">You<b id="nYou">2</b></div>
+      <span class="sep">·</span>
+      <div class="who cpu" id="sCpu">Computer<b id="nCpu">2</b></div>
+    </div>
+    <div class="seg" id="levels"><button data-l="easy">Easy</button><button data-l="hard">Hard</button></div>
+    <div id="msg"></div>
+    <button class="btn" id="new" title="N">New game</button>
+    <div id="record"></div>
+    <div id="keys">Click a dot · Arrows + Enter · N new game. Trap the computer's discs in a line to turn them yours.</div>
+  </div>
+<script src="/shell/sdk.js"></script>
+<script src="reversi.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+
+let G = null;           // { s: game state (reversi.js), level, counted }
+let level = 'hard', stats = {}, playing = true, aiTimer = 0, cursor = -1, anim = null;
+const squares = [];
+
+// ---------------------------------------------------------------- game
+function start(lvl) {
+  level = lvl;
+  const first = G ? 3 - G.s.first : 1;               // take turns going first
+  G = { s: Reversi.create(first), level: lvl, counted: false };
+  cursor = -1; anim = null;
+  render(); save(); WhileAgent.store.set('level', lvl);
+  computerTurn();
+}
+
+function move(i) {                                    // you play square i
+  const s = G && G.s;
+  if (!s || s.over || s.turn !== 1) return;
+  if (!Reversi.play(s, i)) return;
+  anim = { at: i, flipped: s.flipped.slice() };
+  after();
+}
+
+function computerTurn() {
+  clearTimeout(aiTimer);
+  const s = G && G.s;
+  if (!s || s.over || s.turn !== 2 || !playing) return;
+  aiTimer = setTimeout(() => {
+    if (!playing || s !== G.s || s.over || s.turn !== 2) return;
+    Reversi.play(s, Reversi.choose(s, G.level));
+    anim = { at: s.last, flipped: s.flipped.slice() };
+    after();
+  }, s.passed ? 1100 : 550);                            // after a pass, give time to read why
+}
+
+function after() {
+  render(); save();
+  if (G.s.over) finish(); else computerTurn();
+}
+
+function finish() {
+  if (G.counted) return;
+  G.counted = true;
+  const c = Reversi.count(G.s.board);
+  const st = stats[G.level] || { won: 0, lost: 0, drawn: 0 };
+  if (c[1] > c[2]) st.won++; else if (c[1] < c[2]) st.lost++; else st.drawn++;
+  stats[G.level] = st;
+  WhileAgent.store.set('stats', stats);
+  const all = Object.values(stats), won = all.reduce((x, t) => x + t.won, 0), played = all.reduce((x, t) => x + t.won + t.lost + t.drawn, 0);
+  WhileAgent.store.set('tile', `${won} won of ${played}`);        // the line under this app's tile in WhileAgent
+  WhileAgent.reportProgress('games', 1);
+  save(); render();
+}
+
+// ---------------------------------------------------------------- board
+function build() {
+  const board = $('board');
+  for (let i = 0; i < 64; i++) {
+    const d = document.createElement('div');
+    d.className = 'sq';
+    d.setAttribute('role', 'gridcell');
+    d.addEventListener('click', () => move(i));
+    board.appendChild(d);
+    squares.push(d);
+  }
+}
+
+function render() {
+  const s = G.s, yours = !s.over && s.turn === 1;
+  const legal = new Set(yours ? Reversi.moves(s.board, 1) : []);
+  s.board.forEach((v, i) => {
+    const sq = squares[i];
+    sq.className = 'sq' + (legal.has(i) ? ' legal' : '') + (i === s.last ? ' last' : '') + (yours && i === cursor ? ' cursor' : '');
+    let disc = sq.firstChild;
+    if (!v) { if (disc) disc.remove(); return; }
+    if (!disc) { disc = document.createElement('div'); sq.appendChild(disc); }
+    let cls = `disc p${v}`;
+    if (anim && anim.at === i) cls += ' new';
+    else if (anim && anim.flipped.includes(i)) cls += ' flip';
+    if (disc.className !== cls) { disc.className = cls; }
+    else if (cls.includes(' flip') || cls.includes(' new')) { disc.className = `disc p${v}`; void disc.offsetWidth; disc.className = cls; }
+  });
+  anim = null;
+  const c = Reversi.count(s.board);
+  $('nYou').textContent = c[1]; $('nCpu').textContent = c[2];
+  $('sYou').classList.toggle('turn', yours); $('sCpu').classList.toggle('turn', !s.over && s.turn === 2);
+  document.querySelectorAll('#levels button').forEach((b) => b.classList.toggle('on', b.dataset.l === G.level));
+  if (s.over) {
+    say(c[1] > c[2] ? `You win ${c[1]}–${c[2]}! N for another.` : c[1] < c[2] ? `Computer wins ${c[2]}–${c[1]}. N for a rematch.` : `A draw, ${c[1]}–${c[2]}. N for another.`,
+        c[1] > c[2] ? 'ok' : c[1] < c[2] ? 'bad' : '');
+  } else if (yours) {
+    say(s.passed === 2 ? 'The computer has no move: your turn again.' : `Your turn: ${legal.size} possible move${legal.size === 1 ? '' : 's'}.`);
+  } else {
+    say(!playing ? 'Paused.' : s.passed === 1 ? 'You have no move: the computer plays again.' : 'Computer is thinking…');
+  }
+  const st = stats[G.level];
+  $('record').textContent = st ? `${G.level === 'hard' ? 'Hard' : 'Easy'}: ${st.won} won · ${st.lost} lost${st.drawn ? ` · ${st.drawn} drawn` : ''}` : '';
+}
+
+function say(t, kind = '') { $('msg').textContent = t; $('msg').className = kind; }
+let saveTimer = 0;
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => WhileAgent.store.set('game', G), 150); }
+
+// ---------------------------------------------------------------- keyboard
+addEventListener('keydown', (e) => {
+  if (!G) return;
+  const d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+  if (d) {
+    e.preventDefault();
+    if (cursor < 0) { const ms = Reversi.moves(G.s.board, 1); cursor = ms.length ? ms[0] : 27; }
+    else { const r = Math.min(7, Math.max(0, Math.floor(cursor / 8) + d[0])), c = Math.min(7, Math.max(0, cursor % 8 + d[1])); cursor = r * 8 + c; }
+    render(); return;
+  }
+  if ((e.key === 'Enter' || e.key === ' ') && cursor >= 0) { e.preventDefault(); move(cursor); return; }
+  if (e.key === 'n' || e.key === 'N') start(G.level);
+});
+
+$('levels').onclick = (e) => { const b = e.target.closest('button'); if (b) start(b.dataset.l); };
+$('new').onclick = () => start(G ? G.level : level);
+
+WhileAgent.onPlay(() => { playing = true; render(); computerTurn(); });
+WhileAgent.onPause(() => { playing = false; clearTimeout(aiTimer); render(); save(); });
+
+build();
+WhileAgent.ready(() => {
+  stats = WhileAgent.store.get('stats', {});
+  level = WhileAgent.store.get('level', 'hard') === 'easy' ? 'easy' : 'hard';
+  const g = WhileAgent.store.get('game', null);
+  const ok = g && g.s && Array.isArray(g.s.board) && g.s.board.length === 64 && [1, 2].includes(g.s.turn);
+  if (ok) { G = g; render(); if (G.s.over) finish(); else computerTurn(); }
+  else start(level);
+});
+</script>
+</body>
+</html>
