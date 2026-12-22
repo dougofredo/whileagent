@@ -2,6 +2,7 @@
   "name": "Next prompt",
   "icon": "📝",
   "kind": "tool",
+  "color": 48,
   "description": "Write down what to ask next while your agent works. Copy it in one click when it's done.",
   "entry": "index.html",
   "permissions": ["storage", "agent-status", "clipboard"]

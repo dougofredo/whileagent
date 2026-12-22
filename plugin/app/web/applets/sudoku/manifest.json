@@ -2,6 +2,7 @@
   "name": "Sudoku",
   "icon": "🔢",
   "kind": "game",
+  "color": 215,
   "description": "Fill the grid so every row, column and box has each number once. Quick 4×4 and 6×6, or 9×9 easy to hard. Always one answer, no guessing.",
   "entry": "index.html",
   "permissions": ["storage"]

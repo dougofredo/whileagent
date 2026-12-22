@@ -2,6 +2,7 @@
   "name": "Flashcards",
   "icon": "🃏",
   "kind": "learn",
+  "color": 330,
   "description": "Learn a few cards every time Claude works. Spanish and git decks included.",
   "entry": "index.html",
   "permissions": [

@@ -2,6 +2,7 @@
   "name": "Pixel puzzle",
   "icon": "🧩",
   "kind": "game",
+  "color": 275,
   "description": "Fill the squares the number clues ask for and reveal a pixel picture. One click at a time, pauses anytime.",
   "entry": "index.html",
   "permissions": ["storage"]

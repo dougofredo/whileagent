@@ -85,6 +85,26 @@
   .card .go { color:var(--sand); font-size:12px; font-weight:600; white-space:nowrap; }
   .list { display:flex; flex-direction:column; gap:8px; }
 
+  /* app tiles (Games, Learn): an app-store grid */
+  .apps { display:grid; grid-template-columns:repeat(auto-fill, minmax(96px, 1fr)); gap:6px; }
+  .tile { display:flex; flex-direction:column; align-items:center; gap:5px; min-width:0; padding:12px 4px 10px;
+          background:transparent; border:1px solid transparent; border-radius:14px; color:var(--text); cursor:pointer;
+          transition:background .15s, border-color .15s; }
+  .tile:hover, .tile:focus-visible { background:var(--panel); border-color:var(--line); outline:none; }
+  .tile .ico { width:58px; height:58px; border-radius:16px; display:grid; place-items:center; font-size:29px;
+               background:linear-gradient(150deg, hsl(var(--h) 52% 38%), hsl(var(--h) 58% 19%));
+               box-shadow:inset 0 1px 0 #ffffff26, inset 0 -1px 0 #0000004d, 0 6px 14px -6px #000c;
+               transition:transform .15s; }
+  .tile .ico img { width:68%; height:68%; object-fit:contain; filter:drop-shadow(0 1px 1px #0005); }
+  .tile:hover .ico, .tile:focus-visible .ico { transform:translateY(-2px) scale(1.04); }
+  .tile .name { font-weight:600; font-size:12.5px; line-height:1.2; text-align:center; max-width:100%;
+                display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .tile .meta { min-height:15px; font:11px var(--mono); color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  .appinfo { margin-top:10px; min-height:36px; padding:8px 10px; border-radius:var(--r); font-size:12px; color:var(--faint);
+             border:1px dashed var(--line); }
+  .appinfo b { color:var(--text); font-weight:600; }
+  .appinfo.on { color:var(--dim); border-style:solid; background:var(--panel); }
+
   /* home */
   #hero { display:flex; align-items:center; gap:14px; }
   #hero .logo { width:44px; height:44px; flex:none; }
@@ -221,8 +241,8 @@
       <div id="todayLine"></div>
     </section>
 
-    <section class="page" id="page-games"><h2>Games</h2><div class="sub" style="margin:-6px 0 14px">Short and pausable: they stop the moment your agent needs you.</div><div class="list" id="list-games"></div></section>
-    <section class="page" id="page-learn"><h2>Learn</h2><div class="sub" style="margin:-6px 0 14px">A few cards each wait. Progress is saved.</div><div class="list" id="list-learn"></div>
+    <section class="page" id="page-games"><h2>Games</h2><div class="sub" style="margin:-6px 0 14px">Short and pausable: they stop the moment your agent needs you.</div><div class="apps" id="list-games"></div><div class="appinfo" id="info-games"></div></section>
+    <section class="page" id="page-learn"><h2>Learn</h2><div class="sub" style="margin:-6px 0 14px">A few cards each wait. Progress is saved.</div><div class="apps" id="list-learn"></div><div class="appinfo" id="info-learn"></div>
       <div id="anki">
         <div class="label">Anki decks</div>
         <div class="sub">Use any shared Anki deck (.apkg) in Flashcards, pictures and sounds included (sounds play when you press ▶).</div>
@@ -401,7 +421,7 @@ function pick() {
 }
 function statFor(a) {
   const g = (k) => saved(a.id, k);
-  if (a.id === 'runner') { const b = g('best'); return b ? `best ${b}` : 'no runs yet'; }
+  if (a.id === 'runner') { const b = g('best'); return b ? `best ${b}` : 'new'; }
   if (a.id === 'flashcards') {
     const deck = g('deck') || 'spanish', d = g(`deck:${deck}`);
     const name = ankiDecks.find((x) => x.id === deck)?.name || deck;
@@ -416,14 +436,46 @@ function statFor(a) {
   if (a.id === 'scratchpad') { const n = (g('notes') || []).length; return `${n} saved`; }
   return '';
 }
-function appletCard(a) {
+// The tile colour: the manifest's "color" (any CSS hue 0–360, or a #rrggbb colour), else one derived from the id.
+function hueOf(a) {
+  const c = a.color;
+  if (typeof c === 'number' && c >= 0 && c <= 360) return c;
+  if (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)) {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (!d) return 230;
+    const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return Math.round((h * 60 + 360) % 360);
+  }
+  let h = 0;
+  for (const ch of a.id) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return h;
+}
+// The few words that fit under a tile: the part of the stat that matters most.
+function shortStat(a, stat) {
+  const parts = String(stat || '').split(' · ');
+  if (a.id === 'flashcards') return parts[parts.length - 1];        // "12 learned" (the deck is in the strip)
+  return parts[0];                                                  // "5 solved", "Junior", "3 won of 5"
+}
+function appletTile(a, info) {
   const b = document.createElement('button');
-  b.className = 'card';
-  b.innerHTML = '<span class="ico"></span><span class="body"><span class="name"></span><span class="desc"></span></span><span class="meta"></span>';
-  b.querySelector('.ico').textContent = a.icon || '▪';
+  b.className = 'tile';
+  b.innerHTML = '<span class="ico"></span><span class="name"></span><span class="meta"></span>';
+  b.style.setProperty('--h', hueOf(a));
+  const ico = b.querySelector('.ico');
+  if (typeof a.image === 'string' && /^[\w-]+\.(svg|png|webp)$/.test(a.image)) {   // its own picture icon, else the emoji
+    const img = Object.assign(document.createElement('img'), { src: `/applets/${a.id}/${a.image}`, alt: '' });
+    img.onerror = () => { ico.textContent = a.icon || '▪'; };
+    ico.replaceChildren(img);
+  } else ico.textContent = a.icon || '▪';
   b.querySelector('.name').textContent = a.name;
-  b.querySelector('.desc').textContent = a.description || '';
-  b.querySelector('.meta').textContent = statFor(a);
+  const stat = statFor(a), meta = b.querySelector('.meta');
+  meta.textContent = stat === 'new' ? '' : shortStat(a, stat);
+  const full = stat && stat !== 'new' ? ` (${stat})` : '';
+  b.setAttribute('aria-label', `${a.name}${full}. ${a.description || ''}`);
+  const show = () => { info.replaceChildren(Object.assign(document.createElement('b'), { textContent: a.name + full }), document.createTextNode(` · ${a.description || ''}`)); info.classList.add('on'); };
+  const hide = () => { info.textContent = info.dataset.idle; info.classList.remove('on'); };
+  b.addEventListener('mouseenter', show); b.addEventListener('focus', show);
+  b.addEventListener('mouseleave', hide); b.addEventListener('blur', hide);
   b.onclick = () => openApplet(a.id, 'user');
   return b;
 }
@@ -470,8 +522,11 @@ $('ankiFile').onchange = async (e) => {
 function renderLists() {
   $('anki').hidden = !shown().some((x) => x.id === 'flashcards');
   for (const sec of ['games', 'learn']) {
-    const items = shown().filter((a) => sectionOf(a) === sec);
-    $(`list-${sec}`).replaceChildren(...(items.length ? items.map(appletCard) : [Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Nothing here yet.' })]));
+    const items = shown().filter((a) => sectionOf(a) === sec), info = $(`info-${sec}`);
+    info.dataset.idle = items.length ? 'Point at an app to see what it is. Click to open.' : '';
+    info.textContent = info.dataset.idle; info.classList.remove('on');
+    info.hidden = !items.length;
+    $(`list-${sec}`).replaceChildren(...(items.length ? items.map((a) => appletTile(a, info)) : [Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Nothing here yet.' })]));
   }
 }
 

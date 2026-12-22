@@ -2,6 +2,7 @@
   "name": "Code quiz",
   "icon": "🧑‍💻",
   "kind": "learn",
+  "color": 188,
   "description": "Spot the bug, predict the output, pick the fix. JavaScript, Python, Git & shell, regex and SQL in three levels, plus tiny courses. Every answer is checked by running the code.",
   "entry": "index.html",
   "permissions": ["storage"]

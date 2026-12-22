@@ -2,6 +2,7 @@
   "name": "Word ladder",
   "icon": "🪜",
   "kind": "game",
+  "color": 145,
   "description": "Turn one word into another, changing one letter at a time: COLD, CORD, CARD, WARD, WARM. Beat the par.",
   "entry": "index.html",
   "permissions": ["storage"]
