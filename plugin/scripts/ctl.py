@@ -380,6 +380,19 @@ WHILEAGENT_COMMAND=whileagent exec python3 "$CTL" "$@"
           + ("" if WINDOWS else ", or add it to your shell profile")))
 
 
+DELETE_LATER = """import os, sys, time
+for _ in range(20):                      # up to ~10 s: until the batch file is no longer in use
+    time.sleep(0.5)
+    try:
+        os.remove(sys.argv[1])
+        break
+    except FileNotFoundError:
+        break
+    except OSError:
+        pass
+"""
+
+
 def remove_command() -> bool:
     try:
         if not (COMMAND.exists() and COMMAND_MARK in COMMAND.read_text(errors="replace")):
@@ -387,8 +400,8 @@ def remove_command() -> bool:
         if WINDOWS and os.environ.get("WHILEAGENT_COMMAND"):
             # We are running *from* whileagent.cmd: Windows re-reads a batch file while it runs, so deleting it
             # now ends in "The batch file cannot be found" (and exit code 1). Delete it once the command is done.
-            # A hidden console shared with ping (not "detached": that opens a visible console for ping).
-            later = ["cmd", "/d", "/c", f'ping -n 3 127.0.0.1 >nul & del /f /q "{COMMAND}"']
+            # A tiny Python step (not cmd: its quoting garbles a quoted path passed this way), hidden.
+            later = [sys.executable, "-c", DELETE_LATER, str(COMMAND)]
             io = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
             NO_WINDOW, NEW_GROUP, BREAKAWAY = 0x08000000, 0x00000200, 0x01000000
             try:
