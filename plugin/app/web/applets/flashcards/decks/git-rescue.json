@@ -1,0 +1,128 @@
+{
+ "name": "Git rescue",
+ "icon": "🛟",
+ "front": "Task",
+ "back": "Command",
+ "cards": [
+  {
+   "q": "Undo the last commit, but keep all changes staged",
+   "a": "git reset --soft HEAD~1\n\nMoves HEAD back 1 commit without touching the staging area or working tree."
+  },
+  {
+   "q": "Undo the last commit and keep its changes unstaged in your working directory",
+   "a": "git reset HEAD~1\n\nDefault --mixed mode unstages the commit's changes while keeping your file edits."
+  },
+  {
+   "q": "Discard the last commit AND wipe all of its file changes completely",
+   "a": "git reset --hard HEAD~1\n\nDestructive: resets HEAD, staging area, and working tree to the prior commit."
+  },
+  {
+   "q": "Safely undo a commit that was already pushed to a shared branch",
+   "a": "git revert <commit>\n\nCreates a new commit that applies the inverse diff without rewriting history."
+  },
+  {
+   "q": "Fold newly staged changes into the previous commit without editing its message",
+   "a": "git commit --amend --no-edit\n\nGreat for fixing a typo or missed file before pushing."
+  },
+  {
+   "q": "Change only the commit message of the most recent commit",
+   "a": "git commit --amend -m \"new message\"\n\nRewrites the latest commit locally; avoid on already-pushed shared commits."
+  },
+  {
+   "q": "Unstage a file without losing your local edits",
+   "a": "git restore --staged <file>\n\nModern replacement for git reset HEAD <file>."
+  },
+  {
+   "q": "Discard unstaged local edits to a single file",
+   "a": "git restore <file>\n\nReverts the working copy of the file back to the staged/HEAD version."
+  },
+  {
+   "q": "Interactively discard specific hunks (parts) of a modified file",
+   "a": "git restore -p <file>\n\nHandy when an AI agent made one good change and one unwanted edit in the same file."
+  },
+  {
+   "q": "Interactively stage specific hunks (parts) of your changes",
+   "a": "git add -p\n\nLets you split messy edits into clean, focused commits hunk by hunk."
+  },
+  {
+   "q": "Recover a \"lost\" commit or deleted branch after a bad reset or rebase",
+   "a": "git reflog\n\nLists recent HEAD movements so you can git checkout or git reset back to any prior SHA."
+  },
+  {
+   "q": "Stash tracked modifications AND newly created untracked files",
+   "a": "git stash -u\n\n-u (--include-untracked) ensures brand-new files aren't left behind."
+  },
+  {
+   "q": "Stash your current work with a descriptive message",
+   "a": "git stash push -m \"wip: auth fix\"\n\nMakes it easy to recognize stashes later in git stash list."
+  },
+  {
+   "q": "Re-apply the most recent stash AND remove it from the stash stack",
+   "a": "git stash pop\n\nApplies stash@{0} and drops it if there are no merge conflicts."
+  },
+  {
+   "q": "Re-apply the most recent stash while keeping it saved in the stash list",
+   "a": "git stash apply\n\nUseful when you want to test or apply the same stash across multiple branches."
+  },
+  {
+   "q": "List all saved stashes with their index and description",
+   "a": "git stash list\n\nInspect any entry's diff with git stash show -p stash@{0}."
+  },
+  {
+   "q": "Create a new branch and switch to it immediately (modern syntax)",
+   "a": "git switch -c <branch>\n\nClearer modern replacement for git checkout -b <branch>."
+  },
+  {
+   "q": "Switch back to the previous branch you were just on",
+   "a": "git switch -\n\nWorks just like cd - for toggling between two branches."
+  },
+  {
+   "q": "Rename the branch you are currently on",
+   "a": "git branch -m <new-name>\n\nRenames locally; update remote with git push -u origin <new-name>."
+  },
+  {
+   "q": "Delete a local branch safely (only if already merged)",
+   "a": "git branch -d <branch>\n\nRefuses if unmerged commits exist; use -D to force delete."
+  },
+  {
+   "q": "Check out another branch in a separate folder at the same time (great for parallel agents)",
+   "a": "git worktree add ../<dir> <branch>\n\nLets two agents edit two branches simultaneously without stashing or re-cloning."
+  },
+  {
+   "q": "List all active git worktrees for the current repository",
+   "a": "git worktree list\n\nClean up finished ones with git worktree remove <dir>."
+  },
+  {
+   "q": "View the diff of changes that are already staged for commit",
+   "a": "git diff --staged\n\nAlias: git diff --cached. Plain git diff only shows unstaged changes."
+  },
+  {
+   "q": "Show a compact, one-line-per-commit branch graph in the terminal",
+   "a": "git log --oneline --graph --decorate -n 15\n\nInstant visual overview of recent commits, branches, and merges."
+  },
+  {
+   "q": "Search commit history for when a specific string or symbol was added or removed",
+   "a": "git log -S \"<text>\"\n\nKnown as the \"pickaxe\" search; add -p to see the matching patches."
+  },
+  {
+   "q": "Binary-search commit history to find the exact commit that introduced a bug",
+   "a": "git bisect start\n\nMark current commit git bisect bad and an older working one git bisect good <sha>."
+  },
+  {
+   "q": "Copy a single specific commit from another branch onto your current branch",
+   "a": "git cherry-pick <commit>\n\nApplies just that commit's changes as a new commit on your current HEAD."
+  },
+  {
+   "q": "Interactively squash, reword, or reorder the last 3 commits",
+   "a": "git rebase -i HEAD~3\n\nOpens an editor where you can pick, squash, fixup, or drop each commit."
+  },
+  {
+   "q": "Force-push a rebased branch safely without overwriting teammates' new commits",
+   "a": "git push --force-with-lease\n\nAborts if the remote branch changed since your last fetch—always prefer over raw --force."
+  },
+  {
+   "q": "Remove untracked files and directories (and how to dry-run it safely first)",
+   "a": "git clean -fd\n\nAlways preview first with git clean -fdn (dry run) so you don't delete needed files."
+  }
+ ]
+}

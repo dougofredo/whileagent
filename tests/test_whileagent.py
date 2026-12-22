@@ -420,6 +420,20 @@ class App(Home):
             log.close()
 
 
+class Decks(unittest.TestCase):
+    def test_built_in_anki_decks_are_up_to_date(self):
+        # tools/decks/*.apkg become Flashcards' built-in decks: python3 tools/decks/build.py
+        sys.path.insert(0, str(ROOT / "tools" / "decks"))
+        import build
+        out = ROOT / "plugin" / "app" / "web" / "applets" / "flashcards" / "decks"
+        index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+        for deck_id, deck in build.built().items():
+            self.assertIn(deck_id, index)
+            f = out / f"{deck_id}.json"
+            self.assertTrue(f.is_file(), f"{deck_id}: run python3 tools/decks/build.py")
+            self.assertEqual(json.loads(f.read_text(encoding="utf-8")), deck, f"{deck_id} changed: run python3 tools/decks/build.py")
+
+
 class Version(unittest.TestCase):
     def test_release_tag_matches_plugin_version(self):
         ref = os.environ.get("GITHUB_REF", "")

@@ -10,6 +10,13 @@ Scripts that build or check the data files the applets ship with. Run them with 
 | `words/build-lists.js` | builds `words.js` for the word ladder from the ENABLE list (public domain; download `enable1.txt` from github.com/dolph/dictionary) and `words/common.txt` (our own everyday words): `node tools/words/build-lists.js enable1.txt tools/words/common.txt plugin/app/web/applets/words/words.js` |
 | `codequiz/check.js` | runs every Code quiz question (needs node, python3, bash, git, sqlite3) and fails if any answer is wrong: `node tools/codequiz/check.js` (or `… check.js sql` for one pack) |
 
+## Adding built-in flashcard decks (Anki)
+
+Drop a text-only Anki deck in `tools/decks/` as `<id>.apkg` (e.g. `git-rescue.apkg`), optionally set its name, icon
+and side labels in `tools/decks/decks.json`, then run `python3 tools/decks/build.py`. It becomes a Flashcards deck
+everyone has (`plugin/app/web/applets/flashcards/decks/<id>.json`, listed in `index.json`). Run it again after
+changing a deck; a test fails if you forget.
+
 ## Adding Code quiz questions
 
 Packs live in `plugin/app/web/applets/codequiz/packs/`: one file per topic (`js.js`, `sql.js`…) or course (`course-*.js`).
