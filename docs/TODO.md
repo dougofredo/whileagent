@@ -9,6 +9,20 @@ dismissal, and closing the window with its ✕ counts as dismissing it.
 
 If it happens again: `%USERPROFILE%\.whileagent\hooks.log` right after the prompt shows which events arrived.
 
+### "Needs you" for Cursor and Antigravity (to improve)
+WhileAgent knows when **Claude Code** needs you (permission prompts, its question tool `AskUserQuestion`, plan approval
+`ExitPlanMode`) and when **Codex** does (`PermissionRequest`, its question tool `request_user_input`). It does **not**
+know for:
+- **Cursor:** its hooks have no event for "waiting for your approval"; WhileAgent keeps showing *working*.
+- **Antigravity:** only when it asks in words (`ask_question`), not for approvals ("run this command?", "accept these
+  edits?"). Its hooks have only six events, none for permission prompts (feature request:
+  https://github.com/google-antigravity/antigravity-cli/issues/2464). Seen 2026-12-22: a start, then 1:40 of silence
+  while it waited for an approval, then the next event.
+
+Idea: guess from timing. Both send an event before a command or edit (Cursor: `beforeShellExecution`,
+`beforeMCPExecution`; Antigravity: `PreToolUse`). If the matching "after" event hasn't come ~15 s later, show
+**may need you** (not "needs you": a long build looks the same). Switch to real events if Cursor or Antigravity add them.
+
 ### Antigravity: `stop` in the middle of a task?
 On Windows the log showed `start, stop, working, start, stop` within 18 s for one task. If Antigravity sends
 `Stop` between steps, WhileAgent hides the window and only shows it again after the delay. Check whether the

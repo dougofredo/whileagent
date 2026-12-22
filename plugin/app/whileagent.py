@@ -144,6 +144,8 @@ def needs_you(payload: dict, state: str | None) -> bool:
     """Is this notification really asking for you? Claude Code sends its Notification hook both for
     questions that block it (approve a command, answer a question) and for reminders that don't:
     "Claude is waiting for your input" a minute after it finished, or "signed in". Those are not "needs you"."""
+    if payload.get("hook_event_name") in ("PreToolUse", "PermissionRequest"):
+        return True                        # it's about to ask you (a question tool, or an approval): always real
     kind = str(payload.get("notification_type") or "")
     if kind in ("permission_prompt", "elicitation_dialog"):
         return True

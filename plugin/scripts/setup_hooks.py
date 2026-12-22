@@ -65,7 +65,8 @@ CODEX = {                             # ~/.codex/hooks.json (same shape as Claud
         "SessionStart": "session",
         "UserPromptSubmit": "start",
         "PostToolUse": "working",
-        "PermissionRequest": "input",
+        "PermissionRequest": "input",                 # about to ask you to approve something
+        "PreToolUse:request_user_input": "input",    # asks you a question (multiple choice)
         "Stop": "stop",
         "SessionEnd": "end",
     },
@@ -317,13 +318,18 @@ def install(agent: str):
     if spec["shape"] == "cursor":
         data.setdefault("version", 1)
     hooks = _hooks(spec, data)
-    for theirs, ours in spec["events"].items():
-        entries = strip_ours(hooks.get(theirs, []))
+    done: set[str] = set()
+    for key, ours in spec["events"].items():
+        theirs, _, matcher = key.partition(":")       # "PreToolUse:request_user_input": that event, only for that tool
+        entries = hooks.get(theirs, []) if theirs in done else strip_ours(hooks.get(theirs, []))
+        done.add(theirs)
         if spec["shape"] == "cursor":
             entries.append({"command": command(agent, ours), "timeout": timeout(ours)})
         else:
             entry = {"hooks": [{"type": "command", "command": command(agent, ours), "timeout": timeout(ours)}]}
-            if agent == "droid" and theirs in TOOL_EVENTS:
+            if matcher:
+                entry = {"matcher": matcher, **entry}
+            elif agent == "droid" and theirs in TOOL_EVENTS:
                 entry = {"matcher": "*", **entry}
             entries.append(entry)
         hooks[theirs] = entries

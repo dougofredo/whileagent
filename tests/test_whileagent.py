@@ -91,6 +91,17 @@ class HookFiles(Home):
         run([SCRIPTS / "setup_hooks.py", "remove", "cursor"], self.home)
         self.assertEqual(f.read_bytes(), original)
 
+    def test_questions_count_as_needs_you(self):
+        # Codex: approvals and its question tool; Claude (plugin hooks.json): its question and plan-approval tools
+        run([SCRIPTS / "setup_hooks.py", "install", "codex"], self.home)
+        codex = json.loads((self.home / ".codex" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+        self.assertIn("input codex", json.dumps(codex["PermissionRequest"]))
+        self.assertEqual(codex["PreToolUse"][0]["matcher"], "request_user_input")
+        self.assertIn("input codex", json.dumps(codex["PreToolUse"]))
+        plugin = json.loads((ROOT / "plugin" / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+        self.assertEqual(plugin["PreToolUse"][0]["matcher"], "AskUserQuestion|ExitPlanMode")
+        self.assertIn("hook.py\" input", plugin["PreToolUse"][0]["hooks"][0]["command"])
+
     def test_session_end_timeout_is_3s(self):
         # Codex caps SessionEnd hooks at 3 s and warns about more.
         run([SCRIPTS / "setup_hooks.py", "install", "codex", "cursor"], self.home)
