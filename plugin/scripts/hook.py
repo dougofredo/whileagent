@@ -92,6 +92,19 @@ def log(agent: str, event: str, note: str = ""):
         f.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def session_tag(payload: bytes) -> str:
+    """A short session id for the log, so several sessions (or an Antigravity swarm's subagents) can be told apart."""
+    try:
+        d = json.loads(payload or b"{}")
+        sid = str(d.get("session_id") or d.get("conversation_id") or d.get("sessionId") or d.get("conversationId") or "")
+        root = str(d.get("rootConversationId") or "")
+    except (ValueError, AttributeError):
+        return ""
+    if root and root != sid:
+        return f"{root[:8]} (sub {sid[:8]})"
+    return sid[:8]
+
+
 def claude_uninstalled() -> bool:
     """True when Claude Code no longer lists the plugin. Then this hook comes from a session that was
     open before `claude plugin uninstall` (it keeps the hooks it loaded until restarted), and must not
@@ -184,7 +197,7 @@ def main(argv: list[str]) -> None:
         if not (STATE / "root").exists() and event not in ("session", "start"):
             return                           # uninstalled: a last hook from a still-open session leaves no trace
         STATE.mkdir(parents=True, exist_ok=True)
-        log(agent, event)
+        log(agent, event, session_tag(payload))
         if event in ("session", "start"):
             # Remember where the plugin lives (other agents' hooks find it through ~/.whileagent/root),
             # and start the app in the background if it isn't running.

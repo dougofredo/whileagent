@@ -64,6 +64,15 @@ local**: no accounts, leaderboards or servers.
    - [ ] Daily puzzle: one a day, same for everyone (from the date, no server), with a streak
 4. [ ] Later: website Store section, Homebrew install, demo GIF
 
+## Code tidy-up: split pages into HTML, CSS and JavaScript (later)
+GitHub shows the repo as ~37% HTML because JavaScript and CSS written inside `.html` files count as HTML.
+`plugin/app/web/shell/index.html` (69 KB) is 64% JavaScript and 23% CSS; each applet is one `.html` file too.
+- [ ] Shell: `shell/index.html` (structure only) + `shell/shell.css` + `shell/shell.js`
+- [ ] Each applet (`plugin/app/web/applets/*`) and store app (`apps/*`): `index.html` + `style.css` + `app.js`
+- [ ] Check every page in a browser afterwards, store apps too (they load under a stricter security policy)
+- [ ] Bump the plugin version
+Expected after: roughly JavaScript ~50%, Python ~33%, CSS ~10%, HTML ~5%. Not a `.gitattributes` trick: actually split.
+
 ## Automated tests (paused 2026-12-22, revisit later)
 `.github/workflows/test.yml` runs only when started by hand (Actions tab → test → Run workflow); it no longer runs
 on every push. What it does when it runs:

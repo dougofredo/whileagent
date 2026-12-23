@@ -226,7 +226,8 @@ class State:
         cwd = fs_path(payload.get("cwd") or (payload.get("workspace_roots") or payload.get("workspacePaths") or [None])[0])
         # Antigravity subagents: count their activity toward the top-level conversation, ignore their stops.
         root = payload.get("rootConversationId")
-        if root and str(root) != sid:
+        sub = bool(root and str(root) != sid)
+        if sub:
             if event not in ("start", "working", "input"):
                 return
             sid = str(root)
@@ -234,6 +235,8 @@ class State:
             return
         t = time.time()
         with self.lock:
+            if sub and event != "input" and self.sessions.get(sid, {}).get("state") == "idle":
+                return    # a subagent's late event (swarms: several fire with the final Stop) can't reopen a finished turn
             was = self.working
             if event == "end":
                 if sid in self.sessions:
