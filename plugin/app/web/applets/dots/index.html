@@ -49,6 +49,12 @@
   #msg.ok { color:var(--ok); } #msg.bad { color:var(--bad); }
   #record { font-size:11px; color:var(--faint); }
   #keys { font-size:10.5px; color:var(--faint); }
+
+  /* light theme (Settings → Theme) */
+  html[data-theme=light] .dot { fill:#5c5a7a; }
+  html[data-theme=light] .box.b1 { fill:#d2760033; } html[data-theme=light] .box.b2 { fill:#3563c933; }
+  html[data-theme=light] .tag.b1 { fill:#d27600cc; } html[data-theme=light] .tag.b2 { fill:#3563c9cc; }
+  html[data-theme=light] .seg button.on { background:#dcdaf0; }
 </style>
 </head>
 <body>
@@ -92,7 +98,9 @@ function start(n, level) {
 function draw(e) {                                  // you draw line e
   const s = G && G.s;
   if (!s || s.turn !== 1 || Dots.isOver(s) || s.lines[e]) return;
+  const had = s.score[1];
   Dots.play(s, e);
+  WhileAgent.sound?.(s.score[1] > had ? 'good' : 'tap');
   after();
 }
 
@@ -103,6 +111,7 @@ function computerTurn() {
   aiTimer = setTimeout(() => {
     if (!playing || s !== G.s || s.turn !== 2 || Dots.isOver(s)) return;
     Dots.play(s, Dots.choose(s, G.level));
+    WhileAgent.sound?.('move');
     after();
   }, 450);
 }
@@ -118,6 +127,7 @@ function finish() {
   const [, you, cpu] = G.s.score, key = `${G.s.n}-${G.level}`;
   const st = stats[key] || { won: 0, lost: 0, drawn: 0 };
   if (you > cpu) st.won++; else if (you < cpu) st.lost++; else st.drawn++;
+  WhileAgent.sound?.(you > cpu ? 'win' : you < cpu ? 'lose' : 'good');
   stats[key] = st;
   WhileAgent.store.set('stats', stats);
   WhileAgent.reportProgress('games', 1);

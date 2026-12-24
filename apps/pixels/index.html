@@ -25,6 +25,10 @@
   #board.solved .cell { border-color:transparent; } #board.solved .cell.f { background:var(--ok); }
   #msg { min-height:1.3em; color:var(--dim); text-align:center; }
   #msg.win { color:var(--ok); font-size:14px; }
+
+  /* light theme (WhileAgent's Settings → Theme) */
+  html[data-theme=light] button { background:var(--panel2); }
+  html[data-theme=light] .cell.r5 { border-right-color:#8a88b0; } html[data-theme=light] .cell.b5 { border-bottom-color:#8a88b0; }
 </style>
 </head>
 <body>
@@ -116,6 +120,7 @@ function check() {
   if (!ok) return;
   solved = true; stats.solved++;
   WhileAgent.reportProgress('puzzles', 1);
+  WhileAgent.sound?.('win');
   $('board').classList.add('solved');
   $('msg').className = 'win';
   $('msg').textContent = pic.name ? `${pic.icon} ${pic.name}! · space for the next one` : '✓ solved! · space for the next one';

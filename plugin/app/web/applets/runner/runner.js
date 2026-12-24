@@ -53,6 +53,7 @@ newRun(); S.mode = 'ready';
 // ---------------------------------------------------------------- sound
 let AC = null;
 function tone(f, d, type = 'square', v = 0.04, when = 0, to = null) {
+  if (!(WhileAgent.look && WhileAgent.look.sounds)) return;     // Settings → Game sounds (off by default)
   try {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)();
     const t = AC.currentTime + when, o = AC.createOscillator(), g = AC.createGain();

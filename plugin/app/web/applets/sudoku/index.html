@@ -46,6 +46,17 @@
   #msg { min-height:18px; font-size:12.5px; color:var(--dim); }
   #msg.ok { color:var(--ok); }
   #keys { font-size:10.5px; color:var(--faint); }
+
+  /* light theme (Settings → Theme): the fixed dark shades above, made light */
+  html[data-theme=light] #grid { background:#c3c1d8; border-color:#6b6fb0; }
+  html[data-theme=light] .c.bR { border-right-color:#6b6fb0; } html[data-theme=light] .c.bB { border-bottom-color:#6b6fb0; }
+  html[data-theme=light] .c.given, html[data-theme=light] .c.given.peer { background:#e9e8f3; }
+  html[data-theme=light] .c.peer { background:#f0effa; }
+  html[data-theme=light] .c.same { background:#fbeccb; }
+  html[data-theme=light] .c.sel { background:#ffe0a3; }
+  html[data-theme=light] #veil { background:#f6f5fbcc; }
+  html[data-theme=light] .btn.on { background:#fbeccb; }
+  html[data-theme=light] .seg button.on { background:#dcdaf0; }
 </style>
 </head>
 <body>
@@ -95,8 +106,8 @@ function set(i, v) {                                // v = 0 clears
     undo.push([i, G.entries[i], G.notes[i]]);
     G.entries[i] = v; G.notes[i] = 0;
     if (v) {
-      if (v !== G.solution[i]) G.mistakes++;
-      else for (const p of Sudoku.geometry(n).peers[i]) G.notes[p] &= ~(1 << v);   // tidy notes it rules out
+      if (v !== G.solution[i]) { G.mistakes++; WhileAgent.sound?.('bad'); }
+      else { WhileAgent.sound?.('tap'); for (const p of Sudoku.geometry(n).peers[i]) G.notes[p] &= ~(1 << v); }   // tidy notes it rules out
     }
   }
   if (undo.length > 300) undo.shift();
@@ -113,6 +124,7 @@ function check() {
     stats[key] = s;
     WhileAgent.store.set('stats', stats);
     WhileAgent.reportProgress('sudokus', 1);
+    WhileAgent.sound?.('win');
     say(`Solved in ${clock(G.seconds)}${G.hints ? ` with ${G.hints} hint${G.hints > 1 ? 's' : ''}` : ''}${G.mistakes ? '' : ', no mistakes'}! N for another.`, 'ok');
   }
 }

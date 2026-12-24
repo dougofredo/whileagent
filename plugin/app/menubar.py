@@ -38,6 +38,23 @@ def _name(agent: str) -> str:
     return NAMES.get(agent, agent.capitalize() if agent else "Agent")
 
 
+def status_rows(s: dict, limit: int = 6) -> list[str]:
+    """One line per session for the menu, most urgent first (also used by the Windows tray, traywin.py)."""
+    rows = []
+    order = {"input": 0, "working": 1, "idle": 2}
+    for r in sorted(s["list"], key=lambda r: (order.get(r["state"], 3), -r["last"]))[:limit]:
+        if r["state"] == "idle" and not r.get("since"):
+            continue
+        who = f"{_name(r['agent'])} · {r['project'] or 'unknown project'}"
+        if r["state"] == "working":
+            rows.append(f"●  {who} · working {int((time.time() - (r.get('since') or r['last'])) // 60)} min")
+        elif r["state"] == "input":
+            rows.append(f"🔔  {who} · needs you")
+        else:
+            rows.append(f"✓  {who} · done {int((time.time() - r['last']) // 60)} min ago")
+    return rows
+
+
 class MenuBar:
     def __init__(self, state, ctl, url: str):
         self.state, self.ctl, self.url = state, ctl, url
@@ -170,18 +187,7 @@ class MenuBar:
             self.frame = 0
             button.setImage_(self.still)          # eyes open again when the work stops
         # rebuild the menu only when what it shows changes (minutes, not seconds)
-        rows = []
-        order = {"input": 0, "working": 1, "idle": 2}
-        for r in sorted(s["list"], key=lambda r: (order.get(r["state"], 3), -r["last"]))[:6]:
-            if r["state"] == "idle" and not r.get("since"):
-                continue
-            who = f"{_name(r['agent'])} · {r['project'] or 'unknown project'}"
-            if r["state"] == "working":
-                rows.append(f"●  {who} · working {int((time.time() - (r.get('since') or r['last'])) // 60)} min")
-            elif r["state"] == "input":
-                rows.append(f"🔔  {who} · needs you")
-            else:
-                rows.append(f"✓  {who} · done {int((time.time() - r['last']) // 60)} min ago")
+        rows = status_rows(s)
         snoozed = self.ctl.snoozed
         today = self._today_line(s)
         key = (tuple(rows), snoozed, int(self.ctl.snooze_until // 60), today)

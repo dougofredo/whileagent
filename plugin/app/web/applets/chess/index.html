@@ -53,6 +53,11 @@
   #stats b { display:block; font:700 15px ui-monospace, "SF Mono", Menlo, monospace; color:var(--sand); }
   #stats span { font-size:10px; color:var(--faint); text-transform:uppercase; letter-spacing:.06em; }
   #keys { font-size:10.5px; color:var(--faint); }
+
+  /* light theme (Settings → Theme) */
+  html[data-theme=light] .btn { background:var(--panel2); }
+  html[data-theme=light] #board { box-shadow:0 0 0 1px #0003, 0 8px 24px #0002; }
+  html[data-theme=light] .seg button.on { background:#dcdaf0; }
 </style>
 </head>
 <body>
@@ -210,6 +215,7 @@ function tryMove(from, to) {
   P.last = [m.from, m.to];
   sel = -1; hintLevel = 0;
   if (!good) {
+    WhileAgent.sound?.('bad');
     P.tries++;
     stats.streak = 0;
     busy = true; wrongSq = m.to;
@@ -223,6 +229,7 @@ function tryMove(from, to) {
     return;
   }
   if (Chess.isMate(P.pos)) return win();
+  WhileAgent.sound?.('good');
   // mate in 2, first move found: the defender answers with its most stubborn reply
   P.step = 1;
   busy = true;
@@ -253,6 +260,7 @@ function win() {
   if (!done.includes(P.idx)) done.push(P.idx);
   if (P.tries === 0 && !P.hinted) { stats.streak++; stats.best = Math.max(stats.best, stats.streak); }
   WhileAgent.reportProgress('chess puzzles', 1);
+  WhileAgent.sound?.('win');
   render();
   say('ok', `Checkmate!${P.theme ? ' <b>' + P.theme + '</b>.' : ''}${P.tries ? '' : ' First try.'} Next one: N or Enter.`);
   save();

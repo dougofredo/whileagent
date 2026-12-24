@@ -10,6 +10,10 @@
   #hud { display:flex; gap:16px; } #score { color:#ffd54a; } #best { color:#8d8bb3; }
   canvas { image-rendering:pixelated; image-rendering:crisp-edges; display:block; cursor:pointer; border:2px solid #34365a; }
   #help { color:#8d8bb3; font-size:12px; }
+  /* light theme (Settings → Theme): the frame around the game; the game's own picture stays as it is */
+  html[data-theme=light], html[data-theme=light] body { background:#f6f5fb; color:#1d1c2e; }
+  html[data-theme=light] #score { color:#a86c00; } html[data-theme=light] #best, html[data-theme=light] #help { color:#5c5a7a; }
+  html[data-theme=light] canvas { border-color:#c3c1d8; }
 </style>
 </head>
 <body>

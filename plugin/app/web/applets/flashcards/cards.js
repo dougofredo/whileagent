@@ -114,6 +114,7 @@ function reveal() { if (!WhileAgent.playing) return; revealed = true; $('a').cla
 function answer(good) {
   if (!WhileAgent.playing) return;
   if (!revealed) { reveal(); return; }
+  WhileAgent.sound?.(good ? 'good' : 'move');
   const p = progress[current.i] || { box: 0, last: 0 };
   p.box = good ? Math.min(5, p.box + (current.p ? 1 : 2)) : 0;   // knowing a brand-new card skips a box
   p.last = review; review++;

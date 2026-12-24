@@ -419,6 +419,19 @@ class App(Home):
                 csp = r.headers["Content-Security-Policy"]
             self.assertIn("connect-src http://127.0.0.1", csp)
             self.assertIn("default-src 'none'", csp)
+            # look and sound settings: kept when valid, ignored when not
+            post("/config", json.dumps({"theme": "light", "text": "large", "sounds": True}).encode())
+            post("/config", json.dumps({"theme": "pink", "text": "huge", "sounds": "yes"}).encode())
+            cfg = get("/health")["config"]
+            self.assertEqual((cfg["theme"], cfg["text"], cfg["sounds"]), ("light", "large", True))
+            # an Antigravity swarm: a subagent's event arriving just after the final Stop doesn't reopen the turn
+            root = {"cwd": "/x/p", "rootConversationId": "R"}
+            post("/hook/start?agent=antigravity", json.dumps({**root, "conversationId": "R"}).encode())
+            self.assertTrue(becomes(True))
+            post("/hook/stop?agent=antigravity", json.dumps({**root, "conversationId": "R"}).encode())
+            post("/hook/working?agent=antigravity", json.dumps({**root, "conversationId": "SUB"}).encode())
+            self.assertTrue(becomes(False), "a late subagent event reopened the finished turn")
+            self.assertTrue(time.sleep(0.5) or not get("/health")["working"])
             self.assertEqual(post("/hook/start?agent=cursor", b'{"conversation_id": "c1"}'), 204)
             self.assertTrue(becomes(True), "not working after start")
             post("/hook/stop?agent=cursor", b'{"conversation_id": "c1"}')
@@ -429,6 +442,22 @@ class App(Home):
             if proc.poll() is None:
                 proc.kill()
             log.close()
+
+
+class WindowSize(Home):
+    def test_size_is_remembered_and_kept_sensible(self):
+        code = ("import sys, json, time, pathlib; sys.path.insert(0, sys.argv[1]); import whileagent as w; "
+                "home = pathlib.Path(sys.argv[2]) / '.whileagent'; home.mkdir(); w.HOME = home; "
+                "print(json.dumps([w.window_size({}), w.window_size({'window': {'w': 99, 'h': 9999}}), "
+                "w.window_size({'window': 'junk'})])); "
+                "cfg = {}; on = w.remember_size(cfg); on(700, 500); on(810, 560); time.sleep(1.3); "
+                "print((home / 'config.json').read_text())")
+        out = subprocess.run([shutil.which("uv"), "run", "--quiet", "--project", str(APP), "python", "-c", code, str(APP), str(self.home)],
+                             cwd=APP, capture_output=True, text=True, timeout=180, env=env_for(self.home))
+        self.assertEqual(out.returncode, 0, out.stderr)
+        sizes, saved = out.stdout.split("\n", 1)
+        self.assertEqual(json.loads(sizes), [[620, 430], [480, 1400], [620, 430]])
+        self.assertEqual(json.loads(saved)["window"], {"w": 810, "h": 560})   # only the last size, once you stop
 
 
 class Decks(unittest.TestCase):

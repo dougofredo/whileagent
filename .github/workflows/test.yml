@@ -35,6 +35,10 @@ jobs:
         if: runner.os == 'Linux'
         run: node tests/reversi_check.js
 
+      - name: Applet SDK (theme, sounds)
+        if: runner.os == 'Linux'
+        run: node tests/sdk_check.js
+
       - name: Install round trip (macOS, Linux)
         if: runner.os != 'Windows'
         shell: bash

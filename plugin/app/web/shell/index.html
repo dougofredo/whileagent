@@ -14,6 +14,18 @@
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --r: 8px;
   }
+  html[data-theme=light] {
+    color-scheme:light;
+    --bg:#f6f5fb; --bg2:#eeedf6; --panel:#ffffff; --panel2:#ecebf6; --line:#dcdbe9; --line2:#c3c1d8;
+    --text:#1d1c2e; --dim:#5c5a7a; --faint:#8c8aa8;
+    --sand:#d27600; --sand2:#a86c00; --work:#0b7fb5; --ok:#168a48; --warn:#a86c00;
+  }
+  html[data-theme=light] .toast { background:#fffffff2; box-shadow:0 6px 20px #0002; }
+  html[data-theme=light] #main { background-image:radial-gradient(#0000000c 1px, transparent 1px); }
+  /* large text: the shell's own pages zoom */
+  html[data-text=large] #rail, html[data-text=large] #strip, html[data-text=large] .page:not(#page-applet) { zoom:1.15; }
+  /* a game is drawn 15% bigger as a whole (like browser zoom): it lays out in a slightly smaller space, so nothing is cut off */
+  html[data-text=large] #applet { width:calc(100% / 1.15); height:calc(100% / 1.15); transform:scale(1.15); transform-origin:0 0; }
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text); font:13px/1.45 var(--ui); }
   body { display:grid; grid-template-columns:60px 1fr; grid-template-rows:36px 1fr; }
@@ -298,7 +310,14 @@
           <label class="setting"><span class="body">What opens<small>Smart: a Health break if one is due, else flashcards if today's aren't done, else your last game</small></span><select name="pick"><option value="last">Remember last</option><option value="smart">Smart</option></select></label>
           <label class="setting"><span class="body">Take keyboard focus<small>when the window appears</small></span><span class="switch"><input type="checkbox" name="focus"><i></i></span></label>
           <label class="setting"><span class="body">Sidebar labels<small>names under the icons on the left (the icons alone show the name on hover)</small></span><span class="switch"><input type="checkbox" name="labels"><i></i></span></label>
-          <label class="setting"><span class="body">Menu-bar icon<small>status at a glance (applies after a restart)</small></span><span class="switch"><input type="checkbox" name="menubar"><i></i></span></label>
+          <label class="setting"><span class="body">Menu-bar icon<small>status at a glance, in the macOS menu bar or the Windows tray (applies after a restart)</small></span><span class="switch"><input type="checkbox" name="menubar"><i></i></span></label>
+        </div>
+        <h3 class="setHead">Look and sound</h3>
+        <div class="settings">
+          <label class="setting"><span class="body">Theme<small>System follows your computer's light or dark setting</small></span><select name="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></label>
+          <label class="setting"><span class="body">Text size<small>for WhileAgent and its games</small></span><select name="text"><option value="normal">Normal</option><option value="large">Large</option></select></label>
+          <label class="setting"><span class="body">Game sounds<small>short sounds in games: moves, wins, mistakes</small></span><span class="switch"><input type="checkbox" name="sounds"><i></i></span></label>
+          <div class="setting"><span class="body">Window size<small>drag an edge or corner to resize; WhileAgent remembers it</small></span><button class="pill" type="button" id="resetSize">Reset size</button></div>
         </div>
         <div id="saveRow"><button class="pill primary" type="submit">Save</button><span id="saveMsg"></span></div>
       </form>
@@ -404,7 +423,7 @@ const entryOf = (id) => `/applets/${id}/${String(info(id).entry || 'index.html')
 const saved = (id, k) => { try { return JSON.parse(localStorage.getItem(`whileagent:${id}:${k}`)); } catch (e) { return null; } };
 
 async function loadApplets() {
-  try { const cfg = (await (await fetch('/health')).json()).config || {}; hidden = new Set(cfg.hidden || []); pickMode = cfg.pick === 'smart' ? 'smart' : 'last'; document.body.classList.toggle('labels', !!cfg.labels); } catch (e) {}
+  try { const cfg = (await (await fetch('/health')).json()).config || {}; hidden = new Set(cfg.hidden || []); pickMode = cfg.pick === 'smart' ? 'smart' : 'last'; document.body.classList.toggle('labels', !!cfg.labels); setLook(cfg); } catch (e) {}
   // Health's cooldowns start counting from your first day with WhileAgent, so nothing is "due" right after installing
   if (!localStorage.getItem('whileagent:health:since')) keep('whileagent:health:since', JSON.stringify(Date.now()));
   applets = await fetchApplets();
@@ -753,7 +772,7 @@ addEventListener('message', (e) => {
   const m = e.data, id = current;
   if (!m || m.whileagent !== 1 || !id) return;
   if (m.type === 'ready') {
-    send({ type: 'init', storage: allowed('storage') ? appletStorage(id) : {}, context: context() });
+    send({ type: 'init', storage: allowed('storage') ? appletStorage(id) : {}, context: context(), look: lookNow() });
     tellApplet(); tellStatus();
   } else if (m.type === 'store:set' && allowed('storage') && typeof m.key === 'string' && m.key.length <= 100) {
     try { const v = JSON.stringify(m.value); if (v !== undefined && v.length < 500000) keep(`whileagent:${id}:${m.key}`, v); } catch (err) { /* not serialisable */ }
@@ -955,6 +974,9 @@ async function loadSettings() {
   f.delay.value = cfg.delay; f.idle.value = cfg.idle; f.focus.checked = !!cfg.focus; f.menubar.checked = cfg.menubar !== false;
   f.pick.value = cfg.pick === 'smart' ? 'smart' : 'last';
   f.labels.checked = !!cfg.labels;
+  f.theme.value = ['light', 'system'].includes(cfg.theme) ? cfg.theme : 'dark';
+  f.text.value = cfg.text === 'large' ? 'large' : 'normal';
+  f.sounds.checked = !!cfg.sounds;
   $('saveMsg').textContent = '';
   renderSwitches();
 }
@@ -984,10 +1006,30 @@ function toastMsg(t) { const m = $('switchMsg'); m.textContent = t; setTimeout((
 $('settingsForm').onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target;
-  const r = await control('/config', JSON.stringify({ delay: +f.delay.value, idle: +f.idle.value, focus: f.focus.checked, menubar: f.menubar.checked, pick: f.pick.value, labels: f.labels.checked }));
+  const lookNow = { theme: f.theme.value, text: f.text.value, sounds: f.sounds.checked };
+  const r = await control('/config', JSON.stringify({ delay: +f.delay.value, idle: +f.idle.value, focus: f.focus.checked, menubar: f.menubar.checked, pick: f.pick.value, labels: f.labels.checked, ...lookNow }));
   $('saveMsg').textContent = r.ok ? 'Saved ✓' : 'Could not save';
-  if (r.ok) { pickMode = f.pick.value; document.body.classList.toggle('labels', f.labels.checked); render(); }
+  if (r.ok) { pickMode = f.pick.value; document.body.classList.toggle('labels', f.labels.checked); setLook(lookNow); render(); }
 };
+// theme and text size take effect as soon as you pick them (Save keeps them)
+['theme', 'text'].forEach((n) => $('settingsForm')[n].addEventListener('change', () => { const f = $('settingsForm'); setLook({ ...lookPref, theme: f.theme.value, text: f.text.value }); }));
+$('resetSize').onclick = async () => { const r = await control('/window/reset', ''); $('saveMsg').textContent = r.ok ? 'Window size reset ✓' : 'Could not reset'; };
+
+// ---------------------------------------------------------------- look (theme, text size, game sounds)
+let lookPref = { theme: 'dark', text: 'normal', sounds: false };
+const darkScheme = matchMedia('(prefers-color-scheme: dark)');
+function lookNow() {   // what applets get: the theme resolved to dark or light
+  const theme = lookPref.theme === 'system' ? (darkScheme.matches ? 'dark' : 'light') : lookPref.theme === 'light' ? 'light' : 'dark';
+  return { theme, text: lookPref.text === 'large' ? 'large' : 'normal', sounds: !!lookPref.sounds };
+}
+function setLook(cfg) {
+  lookPref = { theme: cfg.theme || 'dark', text: cfg.text || 'normal', sounds: !!cfg.sounds };
+  const l = lookNow();
+  document.documentElement.dataset.theme = l.theme;
+  document.documentElement.dataset.text = l.text;
+  send({ type: 'look', look: l });
+}
+darkScheme.addEventListener('change', () => { if (lookPref.theme === 'system') setLook(lookPref); });
 
 // ---------------------------------------------------------------- banners
 const toasts = new Map();   // session id -> element

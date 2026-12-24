@@ -47,6 +47,9 @@
   #msg.ok { color:var(--ok); } #msg.bad { color:var(--bad); }
   #record { font-size:11px; color:var(--faint); }
   #keys { font-size:10.5px; color:var(--faint); }
+
+  /* light theme (WhileAgent's Settings → Theme) */
+  html[data-theme=light] .seg button.on { background:#dcdaf0; }
 </style>
 </head>
 <body>
@@ -88,6 +91,7 @@ function move(i) {                                    // you play square i
   const s = G && G.s;
   if (!s || s.over || s.turn !== 1) return;
   if (!Reversi.play(s, i)) return;
+  WhileAgent.sound?.('tap');
   anim = { at: i, flipped: s.flipped.slice() };
   after();
 }
@@ -99,6 +103,7 @@ function computerTurn() {
   aiTimer = setTimeout(() => {
     if (!playing || s !== G.s || s.over || s.turn !== 2) return;
     Reversi.play(s, Reversi.choose(s, G.level));
+    WhileAgent.sound?.('move');
     anim = { at: s.last, flipped: s.flipped.slice() };
     after();
   }, s.passed ? 1100 : 550);                            // after a pass, give time to read why
@@ -115,6 +120,7 @@ function finish() {
   const c = Reversi.count(G.s.board);
   const st = stats[G.level] || { won: 0, lost: 0, drawn: 0 };
   if (c[1] > c[2]) st.won++; else if (c[1] < c[2]) st.lost++; else st.drawn++;
+  WhileAgent.sound?.(c[1] > c[2] ? 'win' : c[1] < c[2] ? 'lose' : 'good');
   stats[G.level] = st;
   WhileAgent.store.set('stats', stats);
   const all = Object.values(stats), won = all.reduce((x, t) => x + t.won, 0), played = all.reduce((x, t) => x + t.won + t.lost + t.drawn, 0);

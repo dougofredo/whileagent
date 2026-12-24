@@ -41,7 +41,8 @@ Works on macOS with the ChatGPT app (tested 2026-12-21), so the hooks themselves
 - [x] Antigravity on Windows: hooks fire (tested 2026-12-21).
 - [x] PowerShell installer: `install.ps1` works on the PC (2026-12-21).
 - [x] `whileagent update`, `whileagent uninstall` and reinstall: full round trip works on the PC (2026-12-21).
-- [ ] Tray icon (the Windows counterpart of the macOS menu-bar kite): status, Pause, Show, Quit.
+- [ ] Tray icon: written 2026-12-24 (`plugin/app/traywin.py`, Windows Forms through pythonnet). Test on the PC:
+      icon appears, hover shows the status, left-click opens the window, right-click menu works, Quit removes the icon.
 - [ ] Confirm the window lands bottom-right at 125 % / 150 % display scaling.
 
 ## Release
@@ -63,6 +64,43 @@ local**: no accounts, leaderboards or servers.
    - [ ] Four in a row against the computer
    - [ ] Daily puzzle: one a day, same for everyone (from the date, no server), with a streak
 4. [ ] Later: website Store section, Homebrew install, demo GIF
+
+## Ideas: enhancements and features (listed 2026-12-23)
+⭐ = favourites. Everything stays local.
+
+**The wait itself**
+- [ ] ⭐ "Done" sound or system notification when an agent finishes or needs you while you're in another app
+- [ ] ⭐ Estimated wait ("this agent usually takes ~2 min on this project", from your own history), and suggest a
+      game that fits the time (quick puzzle for 30 s, Sudoku for 5 min)
+- [ ] Focus mode: a daily games limit, or "no popups during these hours"
+- [ ] Global hotkey to open or close the window (e.g. ⌥Space)
+
+**Learning**
+- [ ] ⭐ Make a deck from a topic ("Spanish food words", "Docker basics"): your own agent writes it
+- [ ] Streaks and a weekly summary (cards, games, breaks, agent time)
+- [ ] Language packs in the store (French, German, Japanese basics): decks as store apps
+
+**Store and apps**
+- [ ] ⭐ A curated "Featured" row (ratings would need a server: no)
+- [ ] Update badge on "+ Get more" when a store app has a newer version
+- [ ] App settings in one place: apps declare options (sound, difficulty) shown in Settings
+- [ ] Templates for makers: `whileagent new my-game --template puzzle`
+
+**Window and comfort** (2026-12-24)
+- [x] Themes: Dark / Light / System, and Large text (Settings → Look and sound)
+- [x] Window remembers the size you give it; Settings → Reset size
+- [ ] Compact "mini mode" (status + a one-line game): needs a design first
+- [x] Game sounds, off by default (`WhileAgent.sound(kind)` in the SDK; all built-in games and store apps use it)
+- [x] Windows tray icon (`traywin.py`), **not yet tested on the PC**: see Windows above
+
+**Agents**
+- [ ] More agents: Windsurf, Cline, OpenCode, Copilot in VS Code
+- [ ] "What changed" card when an agent finishes: files touched, lines added (from git)
+- [ ] Pause games when you go back to the agent's window, not only when it needs you
+
+**Sharing and growth**
+- [ ] Share a result as an image/text, Wordle-style ("Daily puzzle #12: solved in 3 tries")
+- [ ] Demo mode on the website: a fake agent "works" so visitors see the popup and play
 
 ## Code tidy-up: split pages into HTML, CSS and JavaScript (later)
 GitHub shows the repo as ~37% HTML because JavaScript and CSS written inside `.html` files count as HTML.

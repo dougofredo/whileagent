@@ -59,7 +59,8 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".gif": "image/gif", ".webp": "image/webp", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".woff": "font/woff",
          ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf"}
 HIDE_DELAY = 1.6  # seconds the "done" card stays up before the window hides
-DEFAULTS = {"delay": 5, "focus": False, "idle": 3, "menubar": True, "hidden": [], "pick": "last", "labels": False}   # idle: seconds without typing before the popup may appear (0 = off)
+DEFAULTS = {"delay": 5, "focus": False, "idle": 3, "menubar": True, "hidden": [], "pick": "last", "labels": False,
+            "theme": "dark", "text": "normal", "sounds": False}   # idle: seconds without typing before the popup may appear (0 = off)
 CONTROL_HEADER = "X-WhileAgent"   # required on every POST: pages from other origins can't send it without our consent
 
 
@@ -114,9 +115,13 @@ def clean_settings(new: dict) -> dict:
         out["delay"] = float(new["delay"])
     if num(new.get("idle")) and 0 <= new["idle"] <= 60:
         out["idle"] = float(new["idle"])
-    for k in ("focus", "menubar", "labels"):
+    for k in ("focus", "menubar", "labels", "sounds"):
         if isinstance(new.get(k), bool):
             out[k] = new[k]
+    if new.get("theme") in ("dark", "light", "system"):   # system: follow the computer's light/dark setting
+        out["theme"] = new["theme"]
+    if new.get("text") in ("normal", "large"):
+        out["text"] = new["text"]
     if new.get("pick") in ("last", "smart"):          # what opens: the last game, or Smart mode (Health / flashcards first)
         out["pick"] = new["pick"]
     hidden = new.get("hidden")
@@ -350,6 +355,24 @@ class Handler(BaseHTTPRequestHandler):
             self.state.delay = float(self.ctl.config["delay"])
             self.state.refresh()
             return self.send_json(self.ctl.config)
+        if u.path == "/window/reset":          # back to the default size, in the bottom-right corner
+            self.ctl.config.pop("window", None)
+            path = HOME / "config.json"
+            try:
+                cur = json.loads(path.read_text())
+                cur.pop("window", None)
+                path.write_text(json.dumps(cur, indent=2) + "\n")
+            except (OSError, json.JSONDecodeError):
+                pass
+            if self.ctl.window is not None:
+                w, h = WINDOW_SIZE
+                self.ctl.window.resize(w, h)
+                x, y = (None, None) if winwindow.IS_WINDOWS else bottom_right(w, h)
+                if x is not None:
+                    self.ctl.window.move(x, y)
+                elif (hwnd := self.ctl._win()):
+                    threading.Timer(0.3, winwindow.place_bottom_right, (hwnd,)).start()   # once the new size applies
+            return self.reply(204)
         if u.path == "/progress":
             try:
                 p = json.loads(raw or b"{}")
@@ -761,6 +784,39 @@ class WindowControl:
                 self.hide(HIDE_DELAY)
 
 
+WINDOW_SIZE = (620, 430)
+WINDOW_MIN, WINDOW_MAX = (480, 340), (1800, 1400)
+
+
+def window_size(config: dict) -> tuple[int, int]:
+    """The size you last gave the window (saved when you resize it), else the default."""
+    try:
+        w, h = int(config["window"]["w"]), int(config["window"]["h"])
+    except (KeyError, TypeError, ValueError):
+        return WINDOW_SIZE
+    return (min(max(w, WINDOW_MIN[0]), WINDOW_MAX[0]), min(max(h, WINDOW_MIN[1]), WINDOW_MAX[1]))
+
+
+def remember_size(config: dict):
+    """A handler for the window's resized event: saves the size a moment after you stop dragging."""
+    timer = None
+
+    def save(w, h):
+        size = {"w": int(w), "h": int(h)}
+        if size["w"] >= WINDOW_MIN[0] and size["h"] >= WINDOW_MIN[1] and config.get("window") != size:
+            config["window"] = size
+            save_config({"window": size})
+
+    def on_resized(w, h):
+        nonlocal timer
+        if timer:
+            timer.cancel()
+        timer = threading.Timer(0.8, save, (w, h))
+        timer.daemon = True
+        timer.start()
+    return on_resized
+
+
 def bottom_right(width: int, height: int) -> tuple[int | None, int | None]:
     try:
         import webview
@@ -827,11 +883,11 @@ def main():
 
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     import webview
-    w, h = 620, 430
+    w, h = window_size(config)
     # Windows: placed on first show through Win32 instead (the screen size here can be in other units with scaling)
     x, y = (None, None) if winwindow.IS_WINDOWS else bottom_right(w, h)
     win = webview.create_window("WhileAgent", url, width=w, height=h, x=x, y=y, on_top=True,
-                                hidden=not a.show, min_size=(480, 340))
+                                hidden=not a.show, min_size=WINDOW_MIN)
     ctl.window, ctl.visible = win, a.show
 
     def closing():
@@ -840,11 +896,16 @@ def main():
         return False
 
     win.events.closing += closing
+    win.events.resized += remember_size(ctl.config)
     def on_start():
         hide_dock_icon()
         if config.get("menubar", True):
-            import menubar
-            menubar.start(state, ctl, url)
+            if winwindow.IS_WINDOWS:
+                import traywin               # the tray icon, next to the clock
+                traywin.start(state, ctl, url)
+            else:
+                import menubar
+                menubar.start(state, ctl, url)
 
     try:
         webview.start(on_start)

@@ -35,6 +35,10 @@
   #again { border-color:var(--bad); } #good { border-color:var(--ok); }
   #paused { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(12,12,22,.6); color:var(--dim); }
   body.paused #paused { display:flex; }
+
+  /* light theme (Settings → Theme) */
+  html[data-theme=light] select, html[data-theme=light] button { background:var(--panel2); }
+  html[data-theme=light] #q img, html[data-theme=light] #a img { background:#0000000a; }
 </style>
 </head>
 <body>

@@ -51,6 +51,15 @@
   #stats b { color:var(--text); font-family:var(--mono); }
   #keys { font-size:10.5px; color:var(--faint); }
   #typer { position:absolute; opacity:0; pointer-events:none; width:1px; height:1px; }
+
+  /* light theme (Settings → Theme) */
+  html[data-theme=light] .t.changed { background:#e6e5f4; border-color:#9a98c0; }
+  html[data-theme=light] .word.start .t { background:#ecebf6; }
+  html[data-theme=light] .word.target .t { background:#fdf1dc; }
+  html[data-theme=light] .word.input .t { border-color:#9a98c0; }
+  html[data-theme=light] #board.won .word:not(.target) .t { border-color:#7dbb93; }
+  html[data-theme=light] #board.won .word.target .t { background:#e3f4e9; }
+  html[data-theme=light] .seg button.on { background:#dcdaf0; }
 </style>
 </head>
 <body>
@@ -142,6 +151,7 @@ function submit() {
   if (P.steps.includes(w)) return bad('Already on your ladder.');
   P.steps.push(w); typed = ''; P.shown = [];
   if (w === P.target) return win();
+  WhileAgent.sound?.('good');
   const left = path(P.len, w, P.target, 'common') || path(P.len, w, P.target, 'all');
   say(left ? `${left.length - 1} more at best.` : 'Hmm, no way to the target from here. Undo?', left ? '' : 'bad');
   render(); save();
@@ -155,6 +165,7 @@ function win() {
   if (perfect) { stats.perfect++; stats.streak++; stats.best = Math.max(stats.best, stats.streak); } else stats.streak = 0;
   WhileAgent.store.set('stats', stats);
   WhileAgent.reportProgress('ladders', 1);
+  WhileAgent.sound?.('win');
   say(moves < P.par ? `Under par: ${moves} steps! New puzzle: Enter.` : moves === P.par ? `Par! ${moves} steps${P.hints ? ' (with a hint)' : ''}. New puzzle: Enter.`
     : `Done in ${moves} (par ${P.par}). New puzzle: Enter.`, 'ok');
   render(); save();
@@ -188,6 +199,7 @@ function undo() {
 }
 
 function bad(t) {
+  WhileAgent.sound?.('bad');
   say(t, 'bad');
   const row = document.querySelector('.word.input');
   if (row) { row.classList.remove('shake'); void row.offsetWidth; row.classList.add('shake'); }
