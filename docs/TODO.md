@@ -98,9 +98,19 @@ local**: no accounts, leaderboards or servers.
 - [ ] "What changed" card when an agent finishes: files touched, lines added (from git)
 - [ ] Pause games when you go back to the agent's window, not only when it needs you
 
+**Cost of a task** (scoped 2026-12-25)
+Show tokens and "≈ $ at API prices" per task and per day (Today), with a Settings switch to hide it. Local only.
+- [ ] Claude Code: add up `message.usage` (input, cache written, cache read, output) and `message.model` in the
+      transcript (`transcript_path`, given to every hook) from the prompt to `Stop`
+- [ ] Codex: `token_count` events in `~/.codex/sessions/…/*.jsonl` (`total_token_usage`: input, cached, output, reasoning)
+- [ ] Price table per model (per million tokens: input, cache write, cache read, output), from the official pricing
+      pages; served from whileagent.app next to the store catalog so it updates without a release, with a built-in copy
+- [ ] Label it "at API prices": on a subscription (Claude Pro/Max, ChatGPT) the task costs nothing extra
+- [ ] Cursor, Antigravity, Copilot, Droid: no token data on the computer → leave blank (revisit if they add it)
+
 **Sharing and growth**
 - [ ] Share a result as an image/text, Wordle-style ("Daily puzzle #12: solved in 3 tries")
-- [ ] Demo mode on the website: a fake agent "works" so visitors see the popup and play
+- [x] Demo mode on the website (2026-12-25): "Try it" on the home page, `src/components/AgentDemo.astro` in whileagent-site
 
 ## Code tidy-up: split pages into HTML, CSS and JavaScript (later)
 GitHub shows the repo as ~37% HTML because JavaScript and CSS written inside `.html` files count as HTML.
