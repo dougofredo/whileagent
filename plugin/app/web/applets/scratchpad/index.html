@@ -18,6 +18,16 @@
              border:1px solid var(--line); border-radius:10px; font:13px/1.5 var(--ui); outline:none; transition:border-color .12s; }
   textarea::placeholder { color:var(--faint); }
   textarea:focus { border-color:var(--sand); }
+  #chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { display:inline-flex; align-items:center; gap:6px; padding:3px 10px 3px 8px; font:600 11.5px var(--ui); color:var(--dim);
+          background:transparent; border:1px solid var(--line); border-radius:999px; cursor:pointer; }
+  .chip:hover { color:var(--text); border-color:var(--line2); }
+  .chip.on { color:var(--text); background:var(--panel2); border-color:var(--line2); }
+  .chip .st { width:7px; height:7px; border-radius:50%; background:var(--faint); flex:none; }
+  .chip.working .st { background:var(--work); } .chip.input .st { background:#ffd54a; } .chip.done .st { background:var(--ok); }
+  .chip .who { color:var(--faint); font-weight:500; }
+  .chip .has { width:5px; height:5px; border-radius:50%; background:var(--sand); }
+  .chip.done:not(.on) { border-color:#7dffa055; } .chip.input:not(.on) { border-color:#ffd54a66; }
   #actions { display:flex; gap:6px; align-items:center; }
   #actions .hint { flex:1; color:var(--faint); font:11px var(--mono); }
   button, select { font:600 12px var(--ui); color:var(--text); background-color:var(--panel2); border:1px solid var(--line2); border-radius:999px;
@@ -38,10 +48,13 @@
 
   /* light theme (Settings → Theme) */
   html[data-theme=light] .note button { background-color:transparent; }
+  html[data-theme=light] .chip.done:not(.on) { border-color:#168a4866; } html[data-theme=light] .chip.input:not(.on) { border-color:#a86c0066; }
+  html[data-theme=light] .chip.input .st { background:#a86c00; }
 </style>
 </head>
 <body>
   <div id="head"><b>📝 Next prompt</b><span id="ctx"></span></div>
+  <div id="chips" role="tablist" aria-label="Which project this prompt is for" hidden></div>
   <textarea id="draft" placeholder="What will you ask your agent next? Write it here while it works…" spellcheck="true"></textarea>
   <div id="actions">
     <span class="hint">⌘↵ save to list · Esc back</span>
@@ -52,18 +65,68 @@
 <script src="/shell/sdk.js"></script>
 <script>
 'use strict';
+// Next prompt: write what to ask your agent next while it works. With several agents running, each project has its
+// own draft: pick it with the chips above the box (they show which agent works there, and when it's done or needs you).
 const $ = (id) => document.getElementById(id);
 const MAX_NOTES = 50;
-let notes = [], project = '', agent = '';
+let notes = [], drafts = {}, project = '', agent = '', agents = [], picked = false;
 
 const ago = (t) => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`; };
 const NAMES = { claude: 'Claude', cursor: 'Cursor', codex: 'Codex', copilot: 'Copilot', droid: 'Droid', antigravity: 'Antigravity' };
+const nameOf = (a) => NAMES[a] || (a ? a[0].toUpperCase() + a.slice(1) : 'your agent');
+const RANK = { input: 0, working: 1, done: 2 };
 
 function flash(btn, text) { const old = btn.dataset.label || btn.textContent; btn.dataset.label = old; btn.textContent = text; setTimeout(() => (btn.textContent = old), 1400); }
 async function copy(text, btn) { flash(btn, (await WhileAgent.copy(text)) ? 'Copied ✓' : 'Copy failed'); }
 
+// ---------------------------------------------------------------- projects (one chip each)
+function projects() {
+  const by = new Map();
+  for (const a of agents) {
+    const k = a.project || '';
+    const p = by.get(k) || { project: k, agents: [], state: 'done', last: 0 };
+    if (!p.agents.includes(a.agent)) p.agents.push(a.agent);
+    if (RANK[a.state] < RANK[p.state]) p.state = a.state;      // needs you > working > done
+    p.last = Math.max(p.last, a.last || 0);
+    by.set(k, p);
+  }
+  if (project && !by.has(project)) by.set(project, { project, agents: agent ? [agent] : [], state: '', last: 0 });
+  return [...by.values()].sort((a, b) => a.project.localeCompare(b.project));   // a fixed order: chips don't move under your mouse
+}
+// what deserves your next prompt most: an agent that needs you, then one that just finished, then one that's working
+const urgency = (p) => p.state === 'input' ? 0 : p.state === 'done' && Date.now() - p.last < 120000 ? 1 : p.state === 'working' ? 2 : 3;
+const mostUrgent = () => projects().sort((a, b) => urgency(a) - urgency(b) || b.last - a.last)[0];
+function renderChips() {
+  const list = projects();
+  const box = $('chips');
+  box.hidden = list.length < 2;                  // one project (or none): nothing to choose
+  box.replaceChildren(...list.map((p) => {
+    const b = document.createElement('button');
+    b.className = `chip ${p.state}${p.project === project ? ' on' : ''}`;
+    b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(p.project === project));
+    b.title = `${p.agents.map(nameOf).join(', ') || 'agent'} · ${{ input: 'needs you', working: 'working', done: 'done' }[p.state] || ''}`;
+    b.innerHTML = '<span class="st"></span><span class="nm"></span><span class="who"></span>';
+    b.querySelector('.nm').textContent = p.project || 'no project';
+    b.querySelector('.who').textContent = p.agents.map(nameOf).join(' · ');
+    if ((drafts[p.project] || '').trim() && p.project !== project) b.append(Object.assign(document.createElement('span'), { className: 'has', title: 'has a draft' }));
+    b.onclick = () => { picked = true; select(p.project); $('draft').focus(); };
+    return b;
+  }));
+}
+function select(p) {
+  if (p === project) return renderChips();
+  drafts[project] = $('draft').value; saveDrafts(true);
+  project = p;
+  const a = agents.find((x) => (x.project || '') === p);
+  if (a) agent = a.agent;
+  $('draft').value = drafts[p] || '';
+  WhileAgent.store.set('sel', p);
+  showContext(); renderChips(); render();
+}
+
+// ---------------------------------------------------------------- saved prompts
 function render() {
-  // notes for this project first, others after (dimmed)
+  // prompts for the selected project first, others after (dimmed)
   const mine = notes.filter((n) => !project || n.project === project), rest = notes.filter((n) => project && n.project !== project);
   const rows = [...mine, ...rest].map((n) => {
     const d = document.createElement('div');
@@ -74,7 +137,11 @@ function render() {
     const [bCopy, bUp, bDel] = d.querySelectorAll('button');
     d.querySelector('.txt').onclick = () => copy(n.text, bCopy);
     bCopy.onclick = () => copy(n.text, bCopy);
-    bUp.onclick = () => { if ($('draft').value.trim()) saveDraft(); $('draft').value = n.text; remove(n); persistDraft(); $('draft').focus(); };
+    bUp.onclick = () => {
+      if (n.project !== undefined && n.project !== project && projects().some((p) => p.project === n.project)) { picked = true; select(n.project); }
+      if ($('draft').value.trim()) saveDraft();
+      $('draft').value = n.text; remove(n); persistDraft(); $('draft').focus();
+    };
     bDel.onclick = () => remove(n);
     return d;
   });
@@ -84,7 +151,15 @@ function render() {
 function remove(n) { notes = notes.filter((x) => x !== n); WhileAgent.store.set('notes', notes); render(); }
 
 let draftTimer = null;
-function persistDraft() { clearTimeout(draftTimer); draftTimer = setTimeout(() => WhileAgent.store.set('draft', $('draft').value), 250); }
+function saveDrafts(now) {
+  clearTimeout(draftTimer);
+  const go = () => {
+    for (const k of Object.keys(drafts)) if (!drafts[k].trim()) delete drafts[k];
+    WhileAgent.store.set('drafts', drafts);
+  };
+  now ? go() : (draftTimer = setTimeout(go, 250));
+}
+function persistDraft() { drafts[project] = $('draft').value; saveDrafts(); }
 function saveDraft() {
   const text = $('draft').value.trim();
   if (!text) return;
@@ -92,35 +167,58 @@ function saveDraft() {
   notes = notes.slice(0, MAX_NOTES);
   WhileAgent.store.set('notes', notes);
   WhileAgent.reportProgress('prompts', 1);
-  $('draft').value = ''; persistDraft(); render();
+  $('draft').value = ''; persistDraft(); render(); renderChips();
 }
 
-function showContext(s) {
-  if (s.project) project = s.project;
-  if (s.agent) agent = s.agent;
-  const who = NAMES[agent] || agent || 'your agent';
+// ---------------------------------------------------------------- what the selected project's agent is doing
+function showContext() {
+  const here = agents.filter((a) => (a.project || '') === project);
+  const st = here.length ? here.reduce((s, a) => (RANK[a.state] < RANK[s] ? a.state : s), 'done') : '';
+  const who = here.length ? [...new Set(here.map((a) => a.agent))].map(nameOf).join(' and ') : nameOf(agent);
   const el = $('ctx');
-  el.className = s.state === 'working' ? 'working' : s.state === 'done' ? 'done' : '';
-  el.textContent = s.state === 'working' ? `for ${project || 'this project'} · ${who} is working`
-    : s.state === 'done' ? `✓ ${who} is done: copy and paste it` : s.state === 'input' ? `🔔 ${who} needs you` : (project ? `for ${project}` : '');
+  el.className = st === 'working' ? 'working' : st === 'done' ? 'done' : '';
+  el.textContent = st === 'working' ? `for ${project || 'this project'} · ${who} is working`
+    : st === 'done' ? `✓ ${who} is done${project ? ' with ' + project : ''}: copy and paste it`
+    : st === 'input' ? `🔔 ${who} needs you${project ? ' in ' + project : ''}` : (project ? `for ${project}` : '');
+}
+function onStatus(s) {
+  agents = Array.isArray(s.agents) ? s.agents : [];
+  if (!agents.length && s.project) agents = [{ agent: s.agent || '', project: s.project, state: s.state === 'input' ? 'input' : s.state === 'working' ? 'working' : 'done', last: Date.now() }];
+  // until you pick a chip, follow the most urgent project; once you've picked, stay there whatever the agents do
+  if (!picked && !$('draft').value.trim()) {
+    const top = mostUrgent();
+    if (top && top.project !== project) select(top.project);
+  }
+  showContext(); renderChips();
 }
 
-$('draft').addEventListener('input', persistDraft);
+$('draft').addEventListener('input', () => { persistDraft(); renderChips(); });
 $('draft').addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); saveDraft(); }
 });
 $('save').onclick = saveDraft;
-$('copy').onclick = () => copy($('draft').value.trim() || notes[0]?.text || '', $('copy'));
+$('copy').onclick = () => copy($('draft').value.trim() || notes.find((n) => n.project === project)?.text || notes[0]?.text || '', $('copy'));
 
 WhileAgent.ready(() => {
   notes = WhileAgent.store.get('notes', []);
-  $('draft').value = WhileAgent.store.get('draft', '');
-  render();
-  showContext({ state: '', ...WhileAgent.context });
+  drafts = WhileAgent.store.get('drafts', null) || {};
+  const old = WhileAgent.store.get('draft', '');                 // before drafts per project: one shared draft
+  const ctx = WhileAgent.context || {};
+  const saved = WhileAgent.store.get('sel', null);
+  if (old && !drafts[ctx.project || '']) { drafts[ctx.project || ''] = old; WhileAgent.store.set('draft', ''); }
+  agents = Array.isArray(ctx.agents) ? ctx.agents : [];
+  // open on the most urgent project (an agent that needs you or just finished), else the one you had picked
+  const top = mostUrgent();
+  project = top && urgency(top) < 2 ? top.project
+    : saved !== null && agents.some((a) => (a.project || '') === saved) ? saved : (ctx.project || (top && top.project) || '');
+  const a = agents.find((x) => (x.project || '') === project);
+  agent = (a && a.agent) || ctx.agent || '';
+  $('draft').value = drafts[project] || '';
+  render(); renderChips(); showContext();
   $('draft').focus();
 });
 WhileAgent.onPlay(() => setTimeout(() => $('draft').focus(), 50));
-WhileAgent.onAgentStatus(showContext);
+WhileAgent.onAgentStatus(onStatus);
 setInterval(render, 60000);   // refresh the "5m ago" labels
 </script>
 </body>

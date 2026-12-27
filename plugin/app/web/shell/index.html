@@ -748,7 +748,11 @@ const send = (msg) => frame.contentWindow?.postMessage({ whileagent: 1, ...msg }
 const statusName = () => state.working ? 'working' : state.reason === 'input' ? 'input' : state.reason === 'done' ? 'done' : 'idle';
 function context() {
   const base = { elapsedSec: Math.round(elapsed()) };
-  return allowed('agent-status') ? { ...base, agent: state.agent, project: state.project, sessions: state.count } : base;
+  if (!allowed('agent-status')) return base;
+  // every session WhileAgent knows of (finished ones stay listed for an hour): which agent, which project, and its state
+  const agents = (state.list || []).filter((r) => r.state !== 'idle' || r.since).map((r) => ({
+    agent: r.agent, project: r.project || '', state: r.state === 'idle' ? 'done' : r.state, last: Math.round(r.last * 1000 + clockSkew * 1000) }));
+  return { ...base, agent: state.agent, project: state.project, sessions: state.count, agents };
 }
 function appletStorage(id) {
   const pre = `whileagent:${id}:`, out = {};

@@ -8,6 +8,7 @@
 //   WhileAgent.onPlay((ctx) => ...)           time to play (alias: onWake). ctx = { elapsedSec, agent, project, sessions }
 //   WhileAgent.onPause((reason) => ...)       stop now (alias: onSleep). reason: "done" | "input" | "idle" | "hidden" (window closed) | "home" (you went home)
 //   WhileAgent.onAgentStatus((s) => ...)      live status: { state: "working"|"input"|"done"|"idle", agent, project, elapsedSec, sessions }
+//                                             s.agents: every session, [{ agent, project, state: "working"|"input"|"done", last }]
 //   WhileAgent.playing                        current state
 //   WhileAgent.store.get(key, fallback) / .set(key, value)    saved per applet ("storage" permission)
 //   WhileAgent.reportProgress(unit, count=1)  e.g. ("cards", 1): feeds the daily "time reclaimed" summary
