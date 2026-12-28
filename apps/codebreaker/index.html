@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Codebreaker</title>
+<style>
+  :root { --bg:#14141f; --panel:#1d1e2e; --panel2:#24253a; --line:#2c2e47; --line2:#3a3d5e; --text:#ecebff; --dim:#8f8db0; --faint:#5d5b7c;
+          --you:#ffb43c; --cpu:#7aa7ff; --ok:#7dffa0; --bad:#ff7a7a; --board:#22243a; --cell:#2a2d48;
+          --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, system-ui, sans-serif;
+          --mono: ui-monospace, "SF Mono", Menlo, monospace; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text); font:13px/1.4 var(--ui); user-select:none; -webkit-user-select:none; }
+  body { display:flex; gap:16px; padding:10px 14px; align-items:safe center; justify-content:safe center; }
+
+  #side { flex:1; min-width:150px; max-width:220px; display:flex; flex-direction:column; gap:9px; }
+  h1 { margin:0; font-size:15px; font-weight:650; }
+  .seg { display:flex; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:2px; }
+  .seg button { flex:1; border:0; background:transparent; color:var(--dim); font:600 11.5px var(--ui); padding:5px 0; border-radius:6px; cursor:pointer; }
+  .seg button.on { background:#2b2c45; color:var(--text); }
+  .btn { width:100%; font:600 12px var(--ui); padding:6px 0; border-radius:999px; border:1px solid var(--line2); background:var(--panel2); color:var(--text); cursor:pointer; }
+  .btn:hover:not(:disabled) { border-color:var(--you); }
+  .btn:disabled { opacity:.45; cursor:default; }
+  #msg { min-height:36px; font-size:12.5px; color:var(--dim); }
+  #msg.ok { color:var(--ok); } #msg.bad { color:var(--bad); }
+  #record { font-size:11px; color:var(--faint); }
+  #keys { font-size:10.5px; color:var(--faint); }
+
+  :root { --row:min(calc((100vh - 38px) / 10), 40px); }
+  #wrap { flex:none; padding:6px 8px; border-radius:12px; background:var(--board); border:1px solid var(--line2); }
+  .try { display:flex; align-items:center; gap:7px; height:var(--row); padding:0 6px; border-radius:8px; }
+  .try.now { background:var(--cell); }
+  .try .num { width:16px; text-align:right; font:600 10.5px var(--mono); color:var(--faint); }
+  .peg { width:calc(var(--row) - 7px); height:calc(var(--row) - 7px); padding:0; border:0; border-radius:50%; flex:none; display:grid; place-items:center;
+         font:700 12px var(--ui); color:#14141f; background:var(--p); box-shadow:inset 0 -3px 0 #0003, inset 0 2px 0 #fff5; }
+  .peg.empty { background:transparent; box-shadow:inset 0 0 0 1.5px var(--line2); }
+  .now .peg.empty { box-shadow:inset 0 0 0 1.5px var(--dim); }
+  .now .peg:not(.empty), #palette .peg { cursor:pointer; }
+  .clues { display:grid; grid-template-columns:repeat(3, 9px); gap:3px; width:34px; margin-left:4px; }
+  .clues i { width:9px; height:9px; border-radius:50%; border:2px solid var(--text); }
+  .clues i.exact { background:var(--text); }
+
+  #palette { display:grid; grid-template-columns:repeat(4, 30px); gap:7px; }
+  #palette .peg { width:30px; height:30px; }
+  #palette .peg:hover { filter:brightness(1.12); }
+  #palette .peg:disabled { opacity:.3; cursor:default; }
+  #answer { display:flex; gap:5px; }
+  #answer .peg { width:24px; height:24px; }
+  #answer:empty { display:none; }
+  .legend { display:flex; flex-direction:column; gap:2px; font-size:11px; color:var(--dim); }
+  .legend span { display:flex; align-items:center; gap:6px; }
+  .legend i { width:9px; height:9px; border-radius:50%; border:2px solid var(--text); }
+  .legend i.exact { background:var(--text); }
+  .row { display:flex; gap:8px; }
+  #msg { min-height:18px; }
+
+  /* light theme (WhileAgent's Settings → Theme) */
+  html[data-theme=light] .seg button.on { background:#dcdaf0; }
+</style>
+</head>
+<body>
+  <div id="wrap" aria-label="Your guesses"></div>
+  <div id="side">
+    <h1>Codebreaker</h1>
+    <div class="seg" id="levels"><button data-l="easy">Easy</button><button data-l="hard">Hard</button></div>
+    <div id="palette"></div>
+    <div class="legend"><span><i class="exact"></i>right colour, right place</span><span><i></i>right colour, wrong place</span></div>
+    <div id="msg" aria-live="polite"></div>
+    <div id="answer"></div>
+    <div class="row"><button class="btn" id="check" title="Enter">Check</button><button class="btn" id="new" title="N">New code</button></div>
+    <div id="record"></div>
+    <div id="keys"></div>
+  </div>
+<script src="/shell/sdk.js"></script>
+<script src="codebreaker.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+// every colour also has its number, so you never have to tell two colours apart
+const COLOURS = ['#ff7d7d', '#ffb43c', '#f2e35c', '#6fdc8c', '#6cc7ff', '#b79bff', '#ff9fd6', '#c9ccd8'];
+const NAMES = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'grey'];
+
+let G = null;            // { s: game state (codebreaker.js), draft: the row you're filling, counted }
+let stats = {};
+const L = () => Codebreaker.LEVELS[G.s.level];
+
+// ---------------------------------------------------------------- game
+function start(level) {
+  const s = Codebreaker.create(level);
+  G = { s, draft: new Array(Codebreaker.LEVELS[s.level].size).fill(null), counted: false };
+  WhileAgent.store.set('level', s.level);
+  render(); save();
+}
+
+function put(c) {                                     // a colour goes in the first empty place
+  const at = G.draft.indexOf(null);
+  if (G.s.over || at < 0 || c >= L().colours || (!L().repeats && G.draft.includes(c))) return;
+  G.draft[at] = c;
+  WhileAgent.sound?.('tap');
+  render(); save();
+}
+function take(i) {
+  if (G.s.over || i < 0 || G.draft[i] === null) return;
+  G.draft[i] = null;
+  render(); save();
+}
+
+function check() {
+  const clue = Codebreaker.guess(G.s, G.draft);
+  if (!clue) return;
+  G.draft = new Array(L().size).fill(null);
+  if (G.s.over) finish(); else WhileAgent.sound?.('move');
+  render(); save();
+}
+
+function finish() {
+  if (G.counted) return;
+  G.counted = true;
+  const s = G.s, st = stats[s.level] || { won: 0, lost: 0, best: 0 };
+  if (s.won) { st.won++; st.best = st.best ? Math.min(st.best, s.guesses.length) : s.guesses.length; } else st.lost++;
+  stats[s.level] = st;
+  WhileAgent.sound?.(s.won ? 'win' : 'lose');
+  WhileAgent.store.set('stats', stats);
+  const all = Object.values(stats), won = all.reduce((x, t) => x + t.won, 0), played = all.reduce((x, t) => x + t.won + t.lost, 0);
+  WhileAgent.store.set('tile', `${won} cracked of ${played}`);     // the line under this app's tile in WhileAgent
+  WhileAgent.reportProgress('games', 1);
+}
+
+// ---------------------------------------------------------------- page
+function peg(c, tag = 'div') {
+  const d = document.createElement(tag);
+  d.className = 'peg' + (c === null ? ' empty' : '');
+  if (c !== null) { d.style.setProperty('--p', COLOURS[c]); d.textContent = c + 1; d.title = NAMES[c]; }
+  return d;
+}
+
+function render() {
+  const s = G.s, rows = [];
+  for (let t = 0; t < L().tries; t++) {
+    const g = s.guesses[t], now = !s.over && t === s.guesses.length;
+    const row = document.createElement('div'), num = document.createElement('span'), clues = document.createElement('div');
+    row.className = 'try' + (now ? ' now' : '');
+    num.className = 'num'; num.textContent = t + 1;
+    clues.className = 'clues';
+    const pegs = (g ? g.row : now ? G.draft : new Array(L().size).fill(null)).map((c, i) => {
+      const p = peg(c);
+      if (now) p.addEventListener('click', () => take(i));
+      return p;
+    });
+    if (g) {
+      for (let k = 0; k < g.exact + g.near; k++) { const i = document.createElement('i'); if (k < g.exact) i.className = 'exact'; clues.appendChild(i); }
+      clues.title = `${g.exact} in the right place, ${g.near} in the wrong place`;
+      clues.setAttribute('role', 'img'); clues.setAttribute('aria-label', clues.title);
+    }
+    row.append(num, ...pegs, clues);
+    rows.push(row);
+  }
+  $('wrap').replaceChildren(...rows);
+
+  const full = !G.draft.includes(null);
+  $('palette').replaceChildren(...Array.from({ length: L().colours }, (_, c) => {
+    const b = peg(c, 'button');
+    b.setAttribute('aria-label', `${c + 1}, ${NAMES[c]}`);
+    b.disabled = s.over || full || (!L().repeats && G.draft.includes(c));
+    b.addEventListener('click', () => put(c));
+    return b;
+  }));
+  $('answer').replaceChildren(...(s.over && !s.won ? s.code.map((c) => peg(c)) : []));
+  $('check').disabled = s.over || !full;
+  document.querySelectorAll('#levels button').forEach((b) => b.classList.toggle('on', b.dataset.l === s.level));
+
+  const n = s.guesses.length, left = L().tries - n;
+  if (s.won) say(`Cracked in ${n} ${n === 1 ? 'try' : 'tries'}! N for another.`, 'ok');
+  else if (s.over) say('Out of tries. The code was:', 'bad');
+  else if (!n) say(L().repeats ? `Find the ${L().size} hidden colours. A colour can repeat.` : `Find the ${L().size} hidden colours, all different.`);
+  else say(`${left} ${left === 1 ? 'try' : 'tries'} left.`);
+  const st = stats[s.level];
+  $('record').textContent = st ? `${s.level === 'hard' ? 'Hard' : 'Easy'}: ${st.won} cracked · ${st.lost} missed${st.best ? ` · best ${st.best}` : ''}` : '';
+  $('keys').textContent = `Keys 1–${L().colours} · Backspace · Enter checks · N new code. Click a colour in your row to remove it.`;
+}
+
+function say(t, kind = '') { $('msg').textContent = t; $('msg').className = kind; }
+function save() { WhileAgent.store.set('game', G); }
+
+// ---------------------------------------------------------------- keyboard
+addEventListener('keydown', (e) => {
+  if (!G || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  if (/^[1-8]$/.test(e.key)) { put(+e.key - 1); return; }
+  if (e.key === 'Backspace') { e.preventDefault(); take(G.draft.findLastIndex((c) => c !== null)); return; }
+  if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); check(); return; }
+  if (e.key === 'n' || e.key === 'N') start(G.s.level);
+});
+
+$('levels').onclick = (e) => { const b = e.target.closest('button'); if (b) { b.blur(); start(b.dataset.l); } };
+$('check').onclick = (e) => { e.currentTarget.blur(); check(); };
+$('new').onclick = (e) => { e.currentTarget.blur(); start(G.s.level); };
+
+// Nothing runs between moves, and every change is saved: there's nothing to stop on pause.
+WhileAgent.ready(() => {
+  stats = WhileAgent.store.get('stats', {});
+  const g = WhileAgent.store.get('game', null), lv = g && g.s && Codebreaker.LEVELS[g.s.level];
+  const ok = lv && Array.isArray(g.s.code) && g.s.code.length === lv.size && Array.isArray(g.s.guesses) && Array.isArray(g.draft) && g.draft.length === lv.size;
+  if (ok) { G = g; render(); }
+  else start(WhileAgent.store.get('level', 'easy'));
+});
+</script>
+</body>
+</html>

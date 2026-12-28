@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Four in a row</title>
+<style>
+  :root { --bg:#14141f; --panel:#1d1e2e; --panel2:#24253a; --line:#2c2e47; --line2:#3a3d5e; --text:#ecebff; --dim:#8f8db0; --faint:#5d5b7c;
+          --you:#ffb43c; --cpu:#7aa7ff; --ok:#7dffa0; --bad:#ff7a7a; --board:#22243a; --cell:#2a2d48;
+          --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, system-ui, sans-serif;
+          --mono: ui-monospace, "SF Mono", Menlo, monospace; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text); font:13px/1.4 var(--ui); user-select:none; -webkit-user-select:none; }
+  body { display:flex; gap:16px; padding:10px 14px; align-items:safe center; justify-content:safe center; }
+
+  #side { flex:1; min-width:150px; max-width:220px; display:flex; flex-direction:column; gap:9px; }
+  h1 { margin:0; font-size:15px; font-weight:650; }
+  .seg { display:flex; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:2px; }
+  .seg button { flex:1; border:0; background:transparent; color:var(--dim); font:600 11.5px var(--ui); padding:5px 0; border-radius:6px; cursor:pointer; }
+  .seg button.on { background:#2b2c45; color:var(--text); }
+  .btn { width:100%; font:600 12px var(--ui); padding:6px 0; border-radius:999px; border:1px solid var(--line2); background:var(--panel2); color:var(--text); cursor:pointer; }
+  .btn:hover:not(:disabled) { border-color:var(--you); }
+  .btn:disabled { opacity:.45; cursor:default; }
+  #msg { min-height:36px; font-size:12.5px; color:var(--dim); }
+  #msg.ok { color:var(--ok); } #msg.bad { color:var(--bad); }
+  #record { font-size:11px; color:var(--faint); }
+  #keys { font-size:10.5px; color:var(--faint); }
+
+  #wrap { flex:none; width:min(calc((100vh - 20px) * 7 / 6), calc(100vw - 206px)); }
+  #board { display:grid; grid-template-columns:repeat(7, 1fr); gap:4px; padding:7px; border-radius:12px; overflow:hidden;
+           background:var(--board); border:1px solid var(--line2); }
+  .sq { position:relative; aspect-ratio:1; border-radius:50%; background:var(--cell); }
+  #board.yours .sq { cursor:pointer; }
+  .sq.aim { box-shadow:inset 0 0 0 2px #ffb43c; background:#ffb43c33; }
+  .disc { position:absolute; inset:0; border-radius:50%; box-shadow:inset 0 -3px 0 #0005, inset 0 2px 0 #fff4; }
+  .disc.p1 { background:radial-gradient(circle at 35% 30%, #ffd27a, #ffb43c 55%, #c9820f); }
+  .disc.p2 { background:radial-gradient(circle at 35% 30%, #b3ccff, #7aa7ff 55%, #3f6cc9); }
+  .disc.new { animation:fall calc(.12s + var(--rows) * .05s) cubic-bezier(.5, 0, .9, .6); }
+  .sq.last .disc::after { content:''; position:absolute; inset:42%; border-radius:50%; background:#fff; opacity:.8; }
+  .over .disc { opacity:.4; }
+  .over .win .disc { opacity:1; outline:3px solid var(--text); outline-offset:-3px; }
+  .over.draw .disc { opacity:.75; }
+  @keyframes fall { from { transform:translateY(calc(var(--rows) * -110%)); } to { transform:none; } }
+  @media (prefers-reduced-motion: reduce) { .disc.new { animation:none; } }
+  #who { display:flex; gap:14px; font-size:12px; color:var(--dim); }
+  #who span::before { content:''; display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; background:#ffb43c; }
+  #who .cpu::before { background:#7aa7ff; }
+  #who .turn { color:var(--text); font-weight:600; }
+
+  /* light theme (WhileAgent's Settings → Theme) */
+  html[data-theme=light] .seg button.on { background:#dcdaf0; }
+</style>
+</head>
+<body>
+  <div id="wrap"><div id="board" role="grid" aria-label="Four in a row board"></div></div>
+  <div id="side">
+    <h1>Four in a row</h1>
+    <div id="who"><span class="you">You</span><span class="cpu">Computer</span></div>
+    <div class="seg" id="levels"><button data-l="easy">Easy</button><button data-l="hard">Hard</button></div>
+    <div id="msg" aria-live="polite"></div>
+    <button class="btn" id="new" title="N">New game</button>
+    <div id="record"></div>
+    <div id="keys">Click a column · ← → + Enter, or 1–7 · N new game. Line up four: across, up or diagonal.</div>
+  </div>
+<script src="/shell/sdk.js"></script>
+<script src="four.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+
+let G = null;           // { s: game state (four.js), level, counted }
+let level = 'easy', stats = {}, playing = true, aiTimer = 0, col = -1, dropped = -1;
+const squares = [];
+
+// ---------------------------------------------------------------- game
+function start(lvl) {
+  level = lvl;
+  const first = G ? 3 - G.s.first : 1;               // take turns going first
+  G = { s: Four.create(first), level: lvl, counted: false };
+  col = -1; dropped = -1;
+  render(); save(); WhileAgent.store.set('level', lvl);
+  computerTurn();
+}
+
+function move(c) {                                    // you drop a disc in column c
+  const s = G && G.s;
+  if (!s || s.over || s.turn !== 1 || !playing) return;
+  if (!Four.play(s, c)) return;
+  WhileAgent.sound?.('tap');
+  after();
+}
+
+function computerTurn() {
+  clearTimeout(aiTimer);
+  const s = G && G.s;
+  if (!s || s.over || s.turn !== 2 || !playing) return;
+  aiTimer = setTimeout(() => {
+    if (!playing || s !== G.s || s.over || s.turn !== 2) return;
+    Four.play(s, Four.choose(s, G.level));
+    WhileAgent.sound?.('move');
+    after();
+  }, 600);
+}
+
+function after() {
+  dropped = G.s.last;
+  render(); save();
+  if (G.s.over) finish(); else computerTurn();
+}
+
+function finish() {
+  if (G.counted) return;
+  G.counted = true;
+  const w = G.s.winner, st = stats[G.level] || { won: 0, lost: 0, drawn: 0 };
+  if (w === 1) st.won++; else if (w === 2) st.lost++; else st.drawn++;
+  WhileAgent.sound?.(w === 1 ? 'win' : w === 2 ? 'lose' : 'good');
+  stats[G.level] = st;
+  WhileAgent.store.set('stats', stats);
+  const all = Object.values(stats), won = all.reduce((x, t) => x + t.won, 0), played = all.reduce((x, t) => x + t.won + t.lost + t.drawn, 0);
+  WhileAgent.store.set('tile', `${won} won of ${played}`);        // the line under this app's tile in WhileAgent
+  WhileAgent.reportProgress('games', 1);
+  save(); render();
+}
+
+// ---------------------------------------------------------------- board
+function build() {
+  const board = $('board');
+  for (let i = 0; i < Four.W * Four.H; i++) {
+    const d = document.createElement('div');
+    d.className = 'sq';
+    d.setAttribute('role', 'gridcell');
+    d.addEventListener('click', () => move(i % Four.W));
+    d.addEventListener('mouseenter', () => { col = i % Four.W; aim(); });
+    board.appendChild(d);
+    squares.push(d);
+  }
+  board.addEventListener('mouseleave', () => { col = -1; aim(); });
+}
+
+function aim() {                                      // show where your disc would land
+  const s = G && G.s, at = s && !s.over && s.turn === 1 && playing ? Four.landing(s.board, col) : -1;
+  squares.forEach((sq, i) => sq.classList.toggle('aim', i === at));
+}
+
+function render() {
+  const s = G.s, yours = !s.over && s.turn === 1;
+  $('board').className = (yours ? 'yours' : '') + (s.over ? ' over' : '') + (s.over && !s.winner ? ' draw' : '');
+  s.board.forEach((v, i) => {
+    const sq = squares[i];
+    sq.className = 'sq' + (i === s.last ? ' last' : '') + (s.line.includes(i) ? ' win' : '');
+    sq.setAttribute('aria-label', v === 1 ? 'you' : v === 2 ? 'computer' : 'empty');
+    let disc = sq.firstChild;
+    if (!v) { if (disc) disc.remove(); return; }
+    if (!disc) { disc = document.createElement('div'); sq.appendChild(disc); }
+    if (i === dropped) { disc.className = `disc p${v} new`; disc.style.setProperty('--rows', Math.floor(i / Four.W) + 1); }
+    else if (!disc.classList.contains(`p${v}`)) disc.className = `disc p${v}`;
+  });
+  dropped = -1;
+  aim();
+  document.querySelector('#who .you').classList.toggle('turn', yours);
+  document.querySelector('#who .cpu').classList.toggle('turn', !s.over && s.turn === 2);
+  document.querySelectorAll('#levels button').forEach((b) => b.classList.toggle('on', b.dataset.l === G.level));
+  if (s.over) say(s.winner === 1 ? 'Four in a row: you win! N for another.' : s.winner === 2 ? 'The computer got four. N for a rematch.' : 'Board full: a draw. N for another.',
+                  s.winner === 1 ? 'ok' : s.winner === 2 ? 'bad' : '');
+  else say(!playing ? 'Paused.' : yours ? 'Your turn: pick a column.' : 'Computer is thinking…');
+  const st = stats[G.level];
+  $('record').textContent = st ? `${G.level === 'hard' ? 'Hard' : 'Easy'}: ${st.won} won · ${st.lost} lost${st.drawn ? ` · ${st.drawn} drawn` : ''}` : '';
+}
+
+function say(t, kind = '') { $('msg').textContent = t; $('msg').className = kind; }
+function save() { WhileAgent.store.set('game', G); }
+
+// ---------------------------------------------------------------- keyboard
+addEventListener('keydown', (e) => {
+  if (!G || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    const d = e.key === 'ArrowLeft' ? -1 : 1;
+    col = col < 0 ? 3 : Math.min(Four.W - 1, Math.max(0, col + d));
+    aim(); return;
+  }
+  if ((e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') && col >= 0) { e.preventDefault(); if (!e.repeat) move(col); return; }
+  if (/^[1-7]$/.test(e.key) && !e.repeat) { col = +e.key - 1; move(col); return; }
+  if (e.key === 'n' || e.key === 'N') start(G.level);
+});
+
+$('levels').onclick = (e) => { const b = e.target.closest('button'); if (b) { b.blur(); start(b.dataset.l); } };
+$('new').onclick = (e) => { e.currentTarget.blur(); start(G ? G.level : level); };
+
+WhileAgent.onPlay(() => { playing = true; if (G) { render(); computerTurn(); } });
+WhileAgent.onPause(() => { playing = false; clearTimeout(aiTimer); if (G) { render(); save(); } });
+
+build();
+WhileAgent.ready(() => {
+  stats = WhileAgent.store.get('stats', {});
+  level = WhileAgent.store.get('level', 'easy') === 'hard' ? 'hard' : 'easy';
+  const g = WhileAgent.store.get('game', null);
+  const ok = g && g.s && Array.isArray(g.s.board) && g.s.board.length === 42 && Array.isArray(g.s.line) && [1, 2].includes(g.s.turn);
+  if (ok) { G = g; render(); if (G.s.over) finish(); else computerTurn(); }
+  else start(level);
+});
+</script>
+</body>
+</html>

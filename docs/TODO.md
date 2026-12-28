@@ -67,9 +67,9 @@ local**: no accounts, leaderboards or servers.
 1. [x] Store step 2: catalog on whileagent.app + "+ Get more" Store page in the window (docs/STORE.md)
 2. [x] Store step 3: Pixel puzzle moved to the store (2026-12-22; no automatic reinstall: decided not needed)
 3. [ ] New games, as store apps (`apps/`):
-   - [ ] Codebreaker: guess the hidden colour code from clues
-   - [ ] Merge: slide tiles to combine numbers
-   - [ ] Four in a row against the computer
+   - [x] Codebreaker: guess the hidden colour code from clues
+   - [x] Merge: slide tiles to combine numbers
+   - [x] Four in a row against the computer
    - [ ] Daily puzzle: one a day, same for everyone (from the date, no server), with a streak
 4. [ ] Later: website Store section, Homebrew install, demo GIF
 
@@ -133,7 +133,8 @@ Expected after: roughly JavaScript ~50%, Python ~33%, CSS ~10%, HTML ~5%. Not a 
 `.github/workflows/test.yml` runs only when started by hand (Actions tab → test → Run workflow); it no longer runs
 on every push. What it does when it runs:
 - unit tests (`tests/test_whileagent.py`), including a real start of the app with Windows' old encoding;
-- the Dots and Boxes and Reversi rules and computer players (`tests/dots_check.js`, `tests/reversi_check.js`, Linux);
+- the Dots and Boxes, Reversi and Four in a row rules and computer players, and the Merge and Codebreaker rules
+  (`tests/dots_check.js`, `reversi_check.js`, `four_check.js`, `merge_check.js`, `codebreaker_check.js`, Linux);
 - a real install → status → uninstall round trip on macOS, Linux and Windows (PowerShell 5.1);
 - on release tags, a check that the tag matches `plugin/.claude-plugin/plugin.json`.
 
@@ -146,4 +147,5 @@ To turn it back on:
 - [ ] if macOS keeps getting cancelled, pin `macos-latest` to a specific version (e.g. `macos-15`);
 - [ ] optional: `permissions: contents: read` and cancelling outdated runs (`concurrency`).
 
-The tests still run locally: `python3 -m unittest discover -s tests -v`, `node tests/dots_check.js` and `node tests/reversi_check.js`.
+The tests still run locally: `python3 -m unittest discover -s tests -v`, and `node tests/<name>_check.js` for each
+of the games above.

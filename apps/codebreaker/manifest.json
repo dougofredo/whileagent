@@ -1,0 +1,13 @@
+{
+  "id": "codebreaker",
+  "name": "Codebreaker",
+  "version": "1.0.0",
+  "author": "WhileAgent",
+  "icon": "🔐",
+  "image": "icon.svg",
+  "kind": "game",
+  "color": 190,
+  "description": "Find the hidden row of colours in ten tries. Each guess tells you how many are right, and how many are in the right place.",
+  "entry": "index.html",
+  "permissions": ["storage"]
+}

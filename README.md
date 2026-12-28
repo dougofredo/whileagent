@@ -184,8 +184,10 @@ tagged with the project, one-click copy, and a copy card on the home screen when
 `web/applets/flashcards/decks/<id>.json` and list it in `decks/index.json`).
 
 In the store (**Games → + Get more**, or `whileagent get <app>`): **Reversi** (trap the computer's discs to turn them
-yours; Easy or Hard) and **Pixel puzzle** (fill squares from number clues to reveal a pixel picture; 16 original
-pictures, then endless random puzzles, each proven to have one answer you can reach by logic alone).
+yours; Easy or Hard), **Four in a row** (line up four discs before the computer does; Easy or Hard), **Merge** (slide
+equal numbers together to reach 128 on a quick 3×3 board or 2048 on 4×4, with undo), **Codebreaker** (find the hidden
+row of colours in ten tries; Easy or Hard) and **Pixel puzzle** (fill squares from number clues to reveal a pixel
+picture; 16 original pictures, then endless random puzzles, each proven to have one answer you can reach by logic alone).
 
 **Anki decks:** Learn → *Find decks on AnkiWeb* to download any shared deck (`.apkg`), then *Import deck…*: it
 appears in Flashcards' deck menu. Old and new Anki formats work, including cloze cards, pictures and sounds

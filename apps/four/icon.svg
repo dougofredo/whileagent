@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Four in a row app icon: a diagonal of four amber discs over blue ones -->
+  <g fill="#ffffff2e"><circle cx="10" cy="10" r="6.5"/><circle cx="24.7" cy="10" r="6.5"/><circle cx="39.3" cy="10" r="6.5"/><circle cx="10" cy="24.7" r="6.5"/><circle cx="24.7" cy="24.7" r="6.5"/><circle cx="10" cy="39.3" r="6.5"/></g>
+  <g fill="#8fb5ff"><circle cx="54" cy="24.7" r="6.5"/><circle cx="39.3" cy="39.3" r="6.5"/><circle cx="54" cy="39.3" r="6.5"/><circle cx="24.7" cy="54" r="6.5"/><circle cx="39.3" cy="54" r="6.5"/><circle cx="54" cy="54" r="6.5"/></g>
+  <g fill="#ffb43c"><circle cx="54" cy="10" r="7.5"/><circle cx="39.3" cy="24.7" r="7.5"/><circle cx="24.7" cy="39.3" r="7.5"/><circle cx="10" cy="54" r="7.5"/></g>
+</svg>

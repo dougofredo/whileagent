@@ -35,6 +35,13 @@ jobs:
         if: runner.os == 'Linux'
         run: node tests/reversi_check.js
 
+      - name: Four in a row, Merge and Codebreaker rules
+        if: runner.os == 'Linux'
+        run: |
+          node tests/four_check.js
+          node tests/merge_check.js
+          node tests/codebreaker_check.js
+
       - name: Applet SDK (theme, sounds)
         if: runner.os == 'Linux'
         run: node tests/sdk_check.js

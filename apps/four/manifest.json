@@ -1,0 +1,13 @@
+{
+  "id": "four",
+  "name": "Four in a row",
+  "version": "1.0.0",
+  "author": "WhileAgent",
+  "icon": "🟡",
+  "image": "icon.svg",
+  "kind": "game",
+  "color": 225,
+  "description": "Drop discs into the columns and line up four before the computer does: across, up or diagonal. Easy or Hard.",
+  "entry": "index.html",
+  "permissions": ["storage"]
+}

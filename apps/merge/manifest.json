@@ -1,0 +1,13 @@
+{
+  "id": "merge",
+  "name": "Merge",
+  "version": "1.0.0",
+  "author": "WhileAgent",
+  "icon": "➕",
+  "image": "icon.svg",
+  "kind": "game",
+  "color": 300,
+  "description": "Slide the tiles: equal numbers that meet add up. Make 128 on the quick 3×3 board or 2048 on the full 4×4. Undo included.",
+  "entry": "index.html",
+  "permissions": ["storage"]
+}
