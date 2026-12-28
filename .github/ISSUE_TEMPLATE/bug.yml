@@ -1,0 +1,42 @@
+name: Something isn't working
+description: The window doesn't appear, an agent isn't recognised, a game misbehaves…
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting it! The [troubleshooting page](https://whileagent.app/troubleshooting/) solves the common cases.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+      placeholder: "I asked Cursor to refactor a file; it worked for a minute but the window never appeared."
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Which agent?
+      multiple: true
+      options: [Claude Code, Cursor, Codex, Antigravity, Copilot CLI, Factory Droid, Not about an agent]
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Your computer
+      options: [macOS, Windows, Linux]
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Output of `whileagent report`
+      description: Run `whileagent report` in a terminal and paste what it prints. It leaves out project names and shows your home folder as ~; read it first anyway.
+      render: text
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Screenshots, or whether it happens every time.

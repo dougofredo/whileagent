@@ -173,6 +173,52 @@ def status():
           f"of work, focus {'on' if c.get('focus') else 'off'}. Settings: {STATE / 'config.json'}")
 
 
+ISSUES = "https://github.com/dougofredo/whileagent/issues/new?template=bug.yml"
+
+
+def bug_report() -> int:
+    """What a bug report needs, ready to paste: versions, system, which agents are connected, the app's state and the
+    end of the logs. Project names are left out, and your home folder shows as ~."""
+    import platform
+    home = str(Path.home())
+    tidy = lambda t: t.replace(home, "~").replace(home.replace("\\", "/"), "~")
+
+    def tail(name: str, n: int) -> str:
+        try:
+            return "\n".join((STATE / name).read_text(encoding="utf-8", errors="replace").splitlines()[-n:])
+        except OSError:
+            return "(none)"
+    try:
+        version = json.loads((HERE.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+    except (OSError, ValueError, KeyError):
+        version = "?"
+    lines = [f"WhileAgent {version} · {tidy(str(HERE.parent))} · channel {CHANNEL}",
+             f"System: {platform.platform()} · Python {platform.python_version()}",
+             f"Off switch: {'on (WhileAgent is off)' if (STATE / 'off').exists() else 'no'}"]
+    body = call("/health")
+    if body is None:
+        lines.append("App: not running")
+    else:
+        d = json.loads(body)
+        c = d.get("config", {})
+        keep = {k: c.get(k) for k in ("delay", "idle", "focus", "menubar", "pick", "theme", "text", "sounds")}
+        sessions = ", ".join(f"{r.get('agent')}:{r.get('state')}" for r in d.get("list", [])) or "none"
+        lines += [f"App: running · {'working' if d.get('working') else 'idle'} · window {'shown' if d.get('shown') else 'hidden'}",
+                  f"Settings: {json.dumps(keep)}", f"Sessions (project names left out): {sessions}"]
+    try:
+        import setup_hooks
+        hooks_now = [f"{n} {'connected' if setup_hooks.installed(n) else '-'}" for n in setup_hooks.AGENTS]
+    except Exception as e:                              # a broken hooks file is itself worth reporting
+        hooks_now = [f"(couldn't read: {e})"]
+    lines.append("Claude Code: " + ("found" if shutil.which("claude") else "not found") + " · " + " · ".join(hooks_now))
+    text = tidy("\n".join(lines) + "\n\nhooks.log (last 30 lines):\n" + tail("hooks.log", 30)
+                + "\n\napp.log (last 15 lines):\n" + tail("app.log", 15))
+    print("Paste this into your report (read it first; edit anything you'd rather not share):")
+    print(ISSUES + "\n")
+    print("```\n" + text + "\n```")
+    return 0
+
+
 DATA = ("config.json", "whileagent.db", "whileagent.db-wal", "whileagent.db-shm",    # your settings and progress
         "media",                                                                          # imported decks' pictures and sounds
         "applets", "dev-apps.json",                                                       # apps you added
@@ -572,6 +618,7 @@ HELP = """WhileAgent: a quick game or a few flashcards while your coding agent w
   {p} remove <app>           remove an app you added (keeps your progress)
   {p} dev <folder>           run an app you're making, straight from its folder
   {p} check <folder>         is this folder a valid app?
+  {p} report                 details to paste into a bug report
   {p} uninstall              remove WhileAgent (keeps your progress)
   {p} uninstall --purge      remove it and your progress too
 
@@ -583,7 +630,7 @@ def hooks(action: str, agents: list[str]):
 
 
 COMMANDS = ("launch", "on", "off", "show", "status", "setup", "unsetup", "update", "uninstall", "install-command", "help",
-            "apps", "get", "add", "remove", "dev", "check")
+            "apps", "get", "add", "remove", "dev", "check", "report")
 
 
 def main(argv: list[str]) -> int:
@@ -630,6 +677,8 @@ def main(argv: list[str]) -> int:
         return remove_app(argv[2] if len(argv) > 2 else None)
     elif cmd == "check":
         return check_app(argv[2] if len(argv) > 2 else None)
+    elif cmd == "report":
+        return bug_report()
     return 0
 
 

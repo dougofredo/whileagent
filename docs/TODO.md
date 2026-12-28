@@ -45,6 +45,14 @@ Works on macOS with the ChatGPT app (tested 2026-12-21), so the hooks themselves
       icon appears, hover shows the status, left-click opens the window, right-click menu works, Quit removes the icon.
 - [ ] Confirm the window lands bottom-right at 125 % / 150 % display scaling.
 
+## Soft launch (prepared 2026-12-27)
+- [x] MIT licence, issue forms (bug, idea), `whileagent report`, "report a problem" in Settings
+- [x] Download counter on whileagent.app (worker/index.js in the site; `npm run downloads` reads it)
+- [x] Windows labelled beta; release notes v0.5.0; README refreshed
+- [ ] Fresh install test (macOS) and PC tray test
+- [ ] Publish GitHub release v0.5.0; demo GIF in the README
+- [ ] Posts: drafts in ~/Documents/code/whileagent-launch/posts.md
+
 ## Release
 - [x] Installers and `whileagent update` follow GitHub releases.
 - [ ] GitHub Release v0.2.0 (notes: `docs/release-notes/v0.2.0.md`).

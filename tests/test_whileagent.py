@@ -195,6 +195,16 @@ class Control(Home):
         ctl.rmtree(self.home / "src")
         self.assertFalse((self.home / "src").exists())
 
+    def test_report_hides_home_and_projects(self):
+        (self.home / ".whileagent").mkdir()
+        (self.home / ".whileagent" / "hooks.log").write_text(f"10:00:00 claude start  abc  {self.home}/secret-project\n")
+        r = run([SCRIPTS / "ctl.py", "report"], self.home, WHILEAGENT_PORT="9")    # nothing listens there: app not running
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("WhileAgent", r.stdout)
+        self.assertIn("App: not running", r.stdout)
+        self.assertIn("~/secret-project", r.stdout)
+        self.assertNotIn(str(self.home), r.stdout)
+
     def test_command_created_and_removed(self):
         r = run([SCRIPTS / "ctl.py", "install-command"], self.home)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

@@ -1,0 +1,15 @@
+name: An idea or a new app
+description: A feature, a game you'd like, an agent to support…
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What would make the wait better? If it's a game, describe how it plays (an original idea, not a copy of an existing game).
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: When would you use it?
