@@ -1,0 +1,112 @@
+{
+ "name": "Codex CLI",
+ "icon": "◎",
+ "front": "Task",
+ "back": "Command",
+ "cards": [
+  {
+   "q": "Start Codex in the current folder",
+   "a": "codex"
+  },
+  {
+   "q": "Start Codex with a first request already typed",
+   "a": "codex \"explain this project\""
+  },
+  {
+   "q": "Continue your most recent Codex session",
+   "a": "codex resume --last\n\nCareful: codex -c is not \"continue\" (it overrides a config key)."
+  },
+  {
+   "q": "Pick an older Codex session to go back to",
+   "a": "codex resume\n\nOpens a picker; or give a session ID. Inside a session: /resume."
+  },
+  {
+   "q": "Run Codex once without the interactive screen (for scripts)",
+   "a": "codex exec \"update the changelog\"\n\nShort alias: codex e."
+  },
+  {
+   "q": "Try a different direction from an earlier session without losing it",
+   "a": "codex fork --last\n\nCopies the session into a new one. Inside a session: /fork."
+  },
+  {
+   "q": "Ask Codex to review your changes",
+   "a": "codex review\n\nInside a session: /review reviews your working tree."
+  },
+  {
+   "q": "Start Codex with a specific model",
+   "a": "codex -m <model>\n\nInside a session: /model (also sets reasoning effort)."
+  },
+  {
+   "q": "Start Codex in another folder without cd-ing there",
+   "a": "codex -C ../other-project\n\n-C is --cd."
+  },
+  {
+   "q": "Give Codex a screenshot with your prompt",
+   "a": "codex -i screenshot.png \"fix this layout\"\n\n-i is --image."
+  },
+  {
+   "q": "Let Codex read files but never change them",
+   "a": "codex -s read-only\n\n-s is --sandbox: read-only, workspace-write or danger-full-access."
+  },
+  {
+   "q": "Choose when Codex asks before acting",
+   "a": "codex -a on-request\n\n-a is --ask-for-approval: on-request (the model decides) or never. Inside a session: /permissions."
+  },
+  {
+   "q": "Start a fresh chat without leaving Codex",
+   "a": "/new\n\n/clear also clears the terminal and starts a fresh chat."
+  },
+  {
+   "q": "The chat is getting long: shrink it to free up tokens",
+   "a": "/compact"
+  },
+  {
+   "q": "Create an AGENTS.md describing your project",
+   "a": "/init\n\nCodex reads AGENTS.md for project instructions."
+  },
+  {
+   "q": "See the session's settings and token usage",
+   "a": "/status"
+  },
+  {
+   "q": "Show the git diff, including new untracked files",
+   "a": "/diff"
+  },
+  {
+   "q": "Point Codex at a specific file in your prompt",
+   "a": "@src/app.ts\n\n@ searches the workspace and adds the path. Or /mention."
+  },
+  {
+   "q": "Run a shell command yourself from the Codex prompt",
+   "a": "! npm test\n\nRuns under the current sandbox and approval settings."
+  },
+  {
+   "q": "Edit your previous message and redo from there",
+   "a": "Esc Esc (on an empty prompt)\n\nForks the chat from that message."
+  },
+  {
+   "q": "Leave Codex",
+   "a": "/quit\n\nOr /exit, or Ctrl+C."
+  },
+  {
+   "q": "Sign in to Codex",
+   "a": "codex login"
+  },
+  {
+   "q": "Update Codex",
+   "a": "codex update"
+  },
+  {
+   "q": "Check that your Codex install, config and sign-in are healthy",
+   "a": "codex doctor"
+  },
+  {
+   "q": "Run a session on Codex Cloud instead of your computer",
+   "a": "codex --cloud"
+  },
+  {
+   "q": "Add or list MCP servers for Codex",
+   "a": "codex mcp"
+  }
+ ]
+}

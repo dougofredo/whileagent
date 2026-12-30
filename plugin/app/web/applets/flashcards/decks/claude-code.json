@@ -1,0 +1,152 @@
+{
+ "name": "Claude Code",
+ "icon": "✳️",
+ "front": "Task",
+ "back": "Command",
+ "cards": [
+  {
+   "q": "Start Claude Code in the current folder",
+   "a": "claude\n\nOpens an interactive session in this project."
+  },
+  {
+   "q": "Start Claude Code with a first request already typed",
+   "a": "claude \"explain this project\"\n\nThe text becomes your first prompt."
+  },
+  {
+   "q": "Continue your most recent conversation in this folder",
+   "a": "claude -c\n\nSame as claude --continue. Picks up where you left off, with the full history."
+  },
+  {
+   "q": "Pick an older conversation to go back to",
+   "a": "claude -r\n\nSame as claude --resume: opens a picker, or give a session ID or name. Inside a session: /resume."
+  },
+  {
+   "q": "Ask one question, print the answer and exit (for scripts)",
+   "a": "claude -p \"summarise the changes in this branch\"\n\n-p is --print: no interactive session."
+  },
+  {
+   "q": "Give a session a name you can find later",
+   "a": "claude -n \"login-fix\"\n\n-n is --name. Rename later with /rename."
+  },
+  {
+   "q": "Start a fresh conversation without leaving Claude Code",
+   "a": "/clear\n\nEmpties the context. Aliases: /reset, /new."
+  },
+  {
+   "q": "The conversation is getting long: shrink it but keep the gist",
+   "a": "/compact\n\nSummarises the conversation to free up context. You can add instructions: /compact keep the API decisions."
+  },
+  {
+   "q": "See how full the context window is",
+   "a": "/context\n\nA coloured grid of what's using the context, with suggestions."
+  },
+  {
+   "q": "Switch to another model",
+   "a": "/model\n\nOpens a picker, or name one: /model opus. Shortcut: Option+P (Alt+P)."
+  },
+  {
+   "q": "Create a CLAUDE.md that describes your project",
+   "a": "/init\n\nClaude reads the project and writes a starter CLAUDE.md, loaded in every session."
+  },
+  {
+   "q": "Edit the instructions Claude remembers (CLAUDE.md and memory)",
+   "a": "/memory"
+  },
+  {
+   "q": "Undo: roll the code and/or conversation back to an earlier point",
+   "a": "/rewind\n\nOr press Esc twice on an empty prompt. Aliases: /checkpoint, /undo."
+  },
+  {
+   "q": "See what you've used: cost, plan limits and activity",
+   "a": "/usage\n\nAliases: /cost, /stats."
+  },
+  {
+   "q": "Review the changes in your working tree, including Claude's edits",
+   "a": "/diff"
+  },
+  {
+   "q": "Ask a quick side question without adding it to the conversation",
+   "a": "/btw what does this regex do?"
+  },
+  {
+   "q": "Copy Claude's last answer to the clipboard",
+   "a": "/copy\n\n/copy 2 copies the one before."
+  },
+  {
+   "q": "Let Claude also work in another folder",
+   "a": "/add-dir ../shared-lib\n\nFrom the start: claude --add-dir ../shared-lib"
+  },
+  {
+   "q": "Choose which tools Claude may use without asking",
+   "a": "/permissions\n\nManage allow, ask and deny rules."
+  },
+  {
+   "q": "List all commands, or get help",
+   "a": "/help"
+  },
+  {
+   "q": "Leave Claude Code",
+   "a": "/exit\n\nOr Ctrl+D, or Ctrl+C twice when nothing is running."
+  },
+  {
+   "q": "Stop Claude in the middle of what it's doing",
+   "a": "Esc\n\nInterrupts the turn; you can then redirect it."
+  },
+  {
+   "q": "Run a shell command yourself and let Claude see the output",
+   "a": "! npm test\n\nA line starting with ! runs in shell mode."
+  },
+  {
+   "q": "Point Claude at a specific file in your prompt",
+   "a": "@src/app.ts\n\n@ autocompletes file paths."
+  },
+  {
+   "q": "Switch between normal, accept-edits and plan mode",
+   "a": "Shift+Tab\n\nCycles the permission modes."
+  },
+  {
+   "q": "Write a prompt over several lines",
+   "a": "Shift+Enter\n\nAlso Option+Enter, Ctrl+J, or \\ then Enter. Run /terminal-setup if Shift+Enter doesn't work."
+  },
+  {
+   "q": "Paste a screenshot into your prompt",
+   "a": "Ctrl+V\n\nCmd+V in iTerm2, Alt+V on Windows."
+  },
+  {
+   "q": "Search your earlier prompts",
+   "a": "Ctrl+R"
+  },
+  {
+   "q": "Open your prompt in your text editor",
+   "a": "Ctrl+G"
+  },
+  {
+   "q": "Control a session from your phone or claude.ai",
+   "a": "claude --remote-control\n\nInside a session: /remote-control (or /rc)."
+  },
+  {
+   "q": "Start a task in the background and get your terminal back",
+   "a": "claude --bg \"fix the flaky test\"\n\nclaude agents lists them; claude attach <id> opens one."
+  },
+  {
+   "q": "Work in a separate git worktree so your files stay untouched",
+   "a": "claude -w\n\n-w is --worktree; give it a name or one is made up."
+  },
+  {
+   "q": "Update Claude Code",
+   "a": "claude update"
+  },
+  {
+   "q": "Check that your Claude Code setup is healthy",
+   "a": "claude doctor\n\nInside a session: /doctor."
+  },
+  {
+   "q": "Add, remove or list plugins",
+   "a": "claude plugin\n\nInside a session: /plugin."
+  },
+  {
+   "q": "Connect an MCP server (a tool or data source)",
+   "a": "claude mcp add …\n\nclaude mcp list shows them; /mcp inside a session."
+  }
+ ]
+}

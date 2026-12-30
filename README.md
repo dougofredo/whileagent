@@ -180,7 +180,8 @@ mate-in-2 puzzles, starting with classic patterns like back-rank, smothered and 
 checked by the built-in chess engine, any mating move is accepted, and in mate-in-2 the computer plays the most
 stubborn reply; hints, streaks, resumes mid-puzzle), **Next prompt** (a scratchpad for what to ask next: drafts save as you type, one draft per project when several agents run, ⌘↵ saves to a list
 tagged with the project, one-click copy, and a copy card on the home screen when your agent is done),
-**Runner** (endless runner) and **Flashcards** (spaced repetition; add a deck as
+**Runner** (endless runner) and **Flashcards** (spaced repetition; built-in decks: Spanish, Git, Git rescue, Claude Code, Codex CLI, Cursor and
+Antigravity CLIs; add a deck as
 `web/applets/flashcards/decks/<id>.json` and list it in `decks/index.json`).
 
 In the store (**Games → + Get more**, or `whileagent get <app>`): **Reversi** (trap the computer's discs to turn them

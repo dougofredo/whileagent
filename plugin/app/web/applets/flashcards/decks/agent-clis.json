@@ -1,0 +1,88 @@
+{
+ "name": "Cursor and Antigravity CLIs",
+ "icon": "⌘",
+ "front": "Task",
+ "back": "Command",
+ "cards": [
+  {
+   "q": "Cursor: start the agent in your terminal",
+   "a": "cursor-agent\n\nAlso installed as: agent."
+  },
+  {
+   "q": "Cursor: continue your previous session",
+   "a": "cursor-agent --continue\n\nCareful: -c is --cloud here, not continue."
+  },
+  {
+   "q": "Cursor: pick a session to resume",
+   "a": "cursor-agent --resume\n\nOr give a chat ID."
+  },
+  {
+   "q": "Cursor: ask once, print the answer and exit",
+   "a": "cursor-agent -p \"summarise this repo\"\n\n-p is --print (it can still edit files and run commands)."
+  },
+  {
+   "q": "Cursor: plan first, without editing anything",
+   "a": "cursor-agent --plan\n\nSame as --mode=plan. --mode=ask is read-only Q&A."
+  },
+  {
+   "q": "Cursor: see which models you can use",
+   "a": "cursor-agent models\n\nPick one with --model <name>."
+  },
+  {
+   "q": "Cursor: work in an isolated git worktree",
+   "a": "cursor-agent -w"
+  },
+  {
+   "q": "Cursor: check which account you're signed in with",
+   "a": "cursor-agent status\n\nAlias: whoami."
+  },
+  {
+   "q": "Cursor: update the CLI",
+   "a": "cursor-agent update"
+  },
+  {
+   "q": "Antigravity: start the agent in your terminal",
+   "a": "agy"
+  },
+  {
+   "q": "Antigravity: continue the most recent conversation",
+   "a": "agy -c\n\nSame as agy --continue."
+  },
+  {
+   "q": "Antigravity: resume a conversation by its ID",
+   "a": "agy -r <id>\n\nSame as --conversation or --resume."
+  },
+  {
+   "q": "Antigravity: ask once and print the answer",
+   "a": "agy -p \"summarise this repo\""
+  },
+  {
+   "q": "Antigravity: start in plan mode",
+   "a": "agy --mode plan\n\nOther modes: accept-edits, auto."
+  },
+  {
+   "q": "Antigravity: see every conversation, or only those waiting on you",
+   "a": "agy agentview\n\nagy agentview --needs-you for the waiting ones."
+  },
+  {
+   "q": "Antigravity: run the session's work on remote (cloud) agents",
+   "a": "agy --remote-agent\n\nCloud agents don't run your local hooks, so WhileAgent can't see them."
+  },
+  {
+   "q": "Antigravity: open the web UI instead of the terminal UI",
+   "a": "agy --hub\n\nServed on a local port (4400 by default)."
+  },
+  {
+   "q": "Antigravity: control the CLI from web or mobile",
+   "a": "agy remote-control start\n\nstatus and stop do what they say."
+  },
+  {
+   "q": "Antigravity: see your account's quota",
+   "a": "agy usage"
+  },
+  {
+   "q": "Continue the last conversation: Claude Code vs Codex vs Cursor vs Antigravity",
+   "a": "claude -c\ncodex resume --last\ncursor-agent --continue\nagy -c\n\nOnly Claude Code and Antigravity use -c for it."
+  }
+ ]
+}
